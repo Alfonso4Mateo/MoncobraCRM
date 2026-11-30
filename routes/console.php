@@ -32,10 +32,14 @@ if (Schema::hasTable('settings')) {
 
     // 3. Traducimos el estándar del panel (1-7) al estándar Cron (0-6)
     // Si el día es 7 (Domingo), lo convertimos en 0. Si no, lo dejamos igual.
-    $diaSemana = ($dia == 7) ? 0 : $dia;
+    $diaSemana = ((int) $dia === 7) ? 0 : (int) $dia;
 
     // 4. Programamos el comando con la frecuencia dinámica
     Schedule::command('cursos:notificar-caducidades')
             ->weeklyOn($diaSemana, $hora)
             ->withoutOverlapping(); // Evita que se envíen correos dobles si el servidor se atasca
+
+    Schedule::command('cursos:notificar-pendientes')
+            ->weeklyOn($diaSemana, $hora)
+            ->withoutOverlapping();
 }

@@ -57,6 +57,10 @@
         </div>
 
         <div class="personal-hero-actions">
+            <button type="button" class="personal-action-btn personal-action-btn--soft js-start-erp-tour" data-tour="personal-tallas" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i>
+                ¿Cómo funciona?
+            </button>
             <a href="{{ route('personal.index') }}" class="personal-action-btn personal-action-btn--soft">
                 <i class="fas fa-arrow-left"></i>
                 Volver al listado
@@ -115,12 +119,12 @@
                             
                             <!-- CANDADO PARA EXPORTACIONES MASIVAS -->
                             @can('personal.export')
-                                <button type="submit" name="export" value="csv" class="personal-search-submit personal-btn-csv" title="Descargar listado actual en Excel">
-                                    <i class="fas fa-file-csv"></i> Exportación simple
-                                </button>
-                                <button type="submit" name="export" value="pdf" class="personal-search-submit personal-btn-pdf" title="Descargar listado actual en PDF">
-                                    <i class="fas fa-file-pdf"></i> PDF (Próximamente)
-                                </button>
+                                <a href="{{ route('personal.tallas', array_merge(request()->query(), ['export' => 'csv'])) }}" class="personal-search-submit personal-btn-csv" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;" title="Descargar resumen y listado en CSV">
+                                    <i class="fas fa-file-csv"></i> Exportar CSV
+                                </a>
+                                <a href="{{ route('personal.tallas', array_merge(request()->query(), ['export' => 'pdf'])) }}" target="_blank" class="personal-search-submit personal-btn-pdf" style="text-decoration: none; display: inline-flex; align-items: center; gap: 6px;" title="Descargar informe resumen y listado en PDF">
+                                    <i class="fas fa-file-pdf"></i> Exportar PDF
+                                </a>
                             @endcan
                         </div>
                     </form>
@@ -212,7 +216,7 @@
                                     
                                     <td style="font-weight: 700;">
                                         <!-- CANDADO PARA VER FICHA DEL TRABAJADOR -->
-                                        @can('personal.acciones')
+                                        @canany(['personal.view', 'personal.acciones'])
                                             <a href="{{ route('personal.show', $p->id) }}" style="color: #173e67; text-decoration: none; transition: color 0.2s;" onmouseover="this.style.color='#1d4ed8'; this.style.textDecoration='underline'" onmouseout="this.style.color='#173e67'; this.style.textDecoration='none'">
                                                 {{ $p->name }} {{ $p->apellido }}
                                             </a>
@@ -257,6 +261,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const missingCards = document.querySelectorAll('.js-filter-missing');

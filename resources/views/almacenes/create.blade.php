@@ -19,7 +19,13 @@
 
     <section class="almacen-create-page">
         <section class="almacen-create-head">
-            <h1>Crear Nuevo Almacen de Almacén</h1>
+            <div class="d-flex flex-wrap align-items-center justify-content-between mb-3" style="gap:8px;">
+                <a href="{{ route('inventario.index') }}" class="btn-cancel mb-0">← Volver al Inventario</a>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="almacenes-create" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
+            </div>
+            <h1>Crear nuevo almacén</h1>
             <p>Configure los parámetros técnicos de la nueva zona logística en el sistema.</p>
         </section>
 
@@ -60,7 +66,7 @@
                 </div>
 
                 <footer class="almacen-create-actions">
-                    <a href="{{ route('dashboard') }}" class="btn-cancel">Cancelar</a>
+                    <a href="{{ route('inventario.index') }}" class="btn-cancel">Cancelar</a>
                     <button type="submit" class="btn-create">
                         <i class="far fa-plus-square"></i>
                         Crear Ubicación
@@ -95,4 +101,8 @@
             </article>
         </section>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

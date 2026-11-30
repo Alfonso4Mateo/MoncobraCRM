@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use App\Models\Personal;
 use App\Models\Curso;
+use App\Models\Puesto;
+use App\Models\Proyecto;
+use App\Models\Setting;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use App\Models\Setting;
-use Illuminate\Support\Facades\Artisan;
 
 class CursoController extends Controller
 {
@@ -19,36 +21,77 @@ class CursoController extends Controller
         $this->middleware('auth');
     }
 
+    /**
+     * Devuelve los IDs de proyectos asignados al usuario autenticado,
+     * o null si es superadmin (acceso global).
+     */
+    private function getMisProyectosIds(): ?array
+    {
+        $user = auth()->user();
+        if (!$user || $user->role === 'superadmin') {
+            return null;
+        }
+
+        return $user->proyectos->pluck('id')->toArray();
+    }
+
+    /**
+     * Comprueba que el curso pertenezca a alguno de los proyectos del usuario.
+     */
+    private function authorizeCursoProyecto(Curso $curso): void
+    {
+        $misProyectosIds = $this->getMisProyectosIds();
+        if ($misProyectosIds === null) {
+            return;
+        }
+
+        $pertenece = $curso->proyectos()->whereIn('proyectos.id', $misProyectosIds)->exists();
+        abort_unless($pertenece, 403, 'No tienes acceso a un curso de otra sede.');
+    }
+
+    /**
+     * Comprueba que el trabajador pertenezca a alguno de los proyectos del usuario.
+     */
+    private function authorizePersonalProyecto(Personal $personal): void
+    {
+        $misProyectosIds = $this->getMisProyectosIds();
+        if ($misProyectosIds === null) {
+            return;
+        }
+
+        $pertenece = $personal->proyectos()->whereIn('proyectos.id', $misProyectosIds)->exists();
+        abort_unless($pertenece, 403, 'No tienes acceso a trabajadores de otra sede.');
+    }
+
     public function index(): View
     {
-        // --- GUARDIA DE LA MURALLA (Interruptor Maestro) ---
-        $this->authorize('cursos.view');
+        abort_unless(auth()->user()?->canAny(['cursos.view', 'cursos.edit', 'cursos.create']), 403);
 
         $query = (string) request()->input('q', '');
         $categoria = (string) request()->input('categoria', 'all');
         $personalId = (int) request()->input('personal_id', 0);
-        
-        $categoryNames = $this->getCategoriasActivas(); 
+
+        $categoryNames = $this->getCategoriasActivas();
 
         if ($categoria !== 'all' && !in_array($categoria, $categoryNames, true)) {
             $categoria = 'all';
         }
 
-        $currentUser = auth()->user();
-        
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
+
         $personalsQuery = Personal::query()
-            ->with(['cursos' => fn ($cursoQuery) => $cursoQuery->orderBy('categoria')->orderBy('nombre')]);
+            ->whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+            ->with([
+                'puestoTrabajo',
+                'puestos' => fn ($q) => $q->where('puestos.proyecto_id', $proyectoActivoId),
+                'cursos' => function ($cursoQuery) use ($proyectoActivoId) {
+                    $cursoQuery->whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+                        ->orderBy('categoria')
+                        ->orderBy('nombre');
+                },
+            ]);
 
-
-        if ($currentUser->role !== 'superadmin') {
-            $misProyectosIds = $currentUser->proyectos->pluck('id')->toArray();
-            
-            $personalsQuery->whereHas('proyectos', function ($q) use ($misProyectosIds) {
-                $q->whereIn('proyectos.id', $misProyectosIds);
-            });
-        }
-
-        $personals = $personalsQuery
+        $personals = (clone $personalsQuery)
             ->when($query !== '', function ($personalQuery) use ($query) {
                 $personalQuery->where(function ($subQuery) use ($query) {
                     $subQuery->where('name', 'like', "%{$query}%")
@@ -60,21 +103,17 @@ class CursoController extends Controller
             ->orderBy('name')
             ->get();
 
-
-        $selectedPersonal = $personalId > 0 ? clone $personalsQuery->where('id', $personalId)->first() : null;
+        $selectedPersonal = $personalId > 0
+            ? (clone $personalsQuery)->where('id', $personalId)->first()
+            : null;
 
         $cursosQuery = Curso::query()
-            ->withCount('personal')
+            ->whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+            ->withCount([
+                'personal' => fn ($q) => $q->whereHas('proyectos', fn ($pq) => $pq->where('proyectos.id', $proyectoActivoId)),
+            ])
             ->orderBy('categoria')
             ->orderBy('nombre');
-
-        // --- FILTRO GEOGRÁFICO DE CURSOS ---
-        if ($currentUser->role !== 'superadmin') {
-            $misProyectosIds = $currentUser->proyectos->pluck('id')->toArray();
-            $cursosQuery->whereHas('proyectos', function ($q) use ($misProyectosIds) {
-                $q->whereIn('proyectos.id', $misProyectosIds);
-            });
-        }
 
         $cursos = $cursosQuery->get();
         $categorias = $categoryNames;
@@ -96,7 +135,10 @@ class CursoController extends Controller
             $cursosPorCategoria->put('Sin categoría', $uncategorized);
         }
 
-        $todosLosPuestos = \App\Models\Puesto::where('activo', true)->orderBy('nombre')->get();
+        $todosLosPuestos = Puesto::where('proyecto_id', $proyectoActivoId)
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->get();
 
         return view('cursos.index', compact(
             'personals',
@@ -112,32 +154,24 @@ class CursoController extends Controller
 
     public function gestion(): View
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.edit');
 
-        $currentUser = auth()->user();
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
-        $cursosQuery = Curso::query()
-            ->withCount('personal')
+        $cursos = Curso::query()
+            ->whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+            ->withCount([
+                'personal' => fn ($q) => $q->whereHas('proyectos', fn ($pq) => $pq->where('proyectos.id', $proyectoActivoId)),
+            ])
             ->orderBy('categoria')
-            ->orderBy('nombre');
+            ->orderBy('nombre')
+            ->get();
 
-        // --- FILTRO GEOGRÁFICO DE CURSOS ---
-        if ($currentUser->role !== 'superadmin') {
-            $misProyectosIds = $currentUser->proyectos->pluck('id')->toArray();
-            $cursosQuery->whereHas('proyectos', function ($q) use ($misProyectosIds) {
-                $q->whereIn('proyectos.id', $misProyectosIds);
-            });
-        }
-
-        $cursos = $cursosQuery->get();
-
-        return view('cursos.gestion', compact('cursos')); 
+        return view('cursos.gestion', compact('cursos'));
     }
 
     public function create()
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.create');
 
         return view('cursos.create', [
@@ -148,21 +182,13 @@ class CursoController extends Controller
 
     public function store(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.create');
 
-        $validated = $this->validateCurso($request);
+        $proyectoId = $this->resolveActiveProyectoId($request);
+        $validated = $this->validateCurso($request, null, [$proyectoId]);
 
         $curso = Curso::create($validated);
-
-        // --- AUTO-ASIGNACIÓN DE SEDE PARA CURSOS ---
-        $user = auth()->user();
-        if ($user && $user->role !== 'superadmin') {
-            $misProyectosIds = $user->proyectos->pluck('id')->toArray();
-            if (!empty($misProyectosIds)) {
-                $curso->proyectos()->sync($misProyectosIds);
-            }
-        }
+        $curso->proyectos()->sync([$proyectoId]);
 
         return redirect()
             ->route('cursos.index')
@@ -171,9 +197,9 @@ class CursoController extends Controller
 
     public function edit(Curso $curso)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.edit');
-        
+        $this->authorizeCursoProyecto($curso);
+
         return view('cursos.edit', [
             'curso' => $curso,
             'categorias' => $this->getCategoriasActivas(),
@@ -182,13 +208,19 @@ class CursoController extends Controller
 
     public function show(Curso $curso): View
     {
-        // --- GUARDIA DE LA MURALLA (Lo cambiamos al genérico .view para mayor flexibilidad) ---
-        $this->authorize('cursos.view');
-        
-        // Cargamos los trabajadores asociados en una sola consulta, ordenados alfabéticamente
-        $curso->load(['personal' => function ($query) {
-            $query->orderBy('name')->orderBy('apellido');
-        }]);
+        abort_unless(auth()->user()?->canAny(['cursos.view', 'cursos.edit']), 403);
+        $this->authorizeCursoProyecto($curso);
+
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
+
+        $curso->load([
+            'personal' => function ($query) use ($proyectoActivoId) {
+                $query->whereHas('proyectos', fn ($proyectoQuery) => $proyectoQuery->where('proyectos.id', $proyectoActivoId))
+                    ->with('puestoTrabajo')
+                    ->orderBy('name')
+                    ->orderBy('apellido');
+            },
+        ]);
 
         return view('cursos.show', [
             'curso' => $curso,
@@ -197,65 +229,80 @@ class CursoController extends Controller
 
     public function update(Request $request, Curso $curso)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.edit');
-        
-        $validated = $this->validateCurso($request, $curso->id);
+        $this->authorizeCursoProyecto($curso);
+
+        $cursoProyectoIds = $curso->proyectos()->pluck('proyectos.id')->all();
+        if (empty($cursoProyectoIds)) {
+            $cursoProyectoIds = [$this->resolveProyectoForCorrelativo($request)];
+        }
+
+        $validated = $this->validateCurso($request, $curso->id, $cursoProyectoIds);
 
         $curso->update($validated);
 
         return redirect()
-            ->route('cursos.index')
+            ->route('cursos.gestion')
             ->with('success', 'Curso actualizado correctamente.');
     }
 
     public function destroy(Curso $curso)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.delete');
-        
+        $this->authorizeCursoProyecto($curso);
+
         if ($curso->personal()->exists()) {
             return redirect()
-                ->route('cursos.index')
+                ->back()
                 ->with('error', 'No se puede eliminar el curso porque ya tiene personal asociado.');
         }
 
         $curso->delete();
 
         return redirect()
-            ->route('cursos.index')
+            ->route('cursos.gestion')
             ->with('success', 'Curso eliminado correctamente.');
     }
 
     public function alertasCaducidad(): View
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.alertas');
 
         $caducidadSql = 'DATE_ADD(curso_personal.fecha_realizacion, INTERVAL cursos.meses_validez MONTH)';
-        $avisoSql = "CURDATE() >= DATE_SUB($caducidadSql, INTERVAL cursos.dias_aviso_previo DAY)";
+        $avisoSql = "CURDATE() >= DATE_SUB($caducidadSql, INTERVAL COALESCE(cursos.dias_aviso_previo, 30) DAY)";
         $caducadoSql = "CURDATE() > $caducidadSql";
+        $noAptoSql = "(curso_personal.apto = 0 AND curso_personal.fecha_realizacion IS NOT NULL)";
 
-        $currentUser = auth()->user();
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
         $query = DB::table('curso_personal')
             ->join('personal', 'personal.id', '=', 'curso_personal.personal_id')
             ->join('cursos', 'cursos.id', '=', 'curso_personal.curso_id')
+            ->where('personal.activo', true)
             ->whereNotNull('curso_personal.fecha_realizacion')
-            ->whereNotNull('cursos.meses_validez')
-            ->where(function ($q) use ($avisoSql, $caducadoSql) {
-                $q->whereRaw($avisoSql)
-                    ->orWhereRaw($caducadoSql);
+            ->whereExists(function ($subQuery) use ($proyectoActivoId) {
+                $subQuery->select(DB::raw(1))
+                    ->from('personal_proyecto')
+                    ->whereColumn('personal_proyecto.personal_id', 'personal.id')
+                    ->where('personal_proyecto.proyecto_id', $proyectoActivoId);
+            })
+            ->whereExists(function ($subQuery) use ($proyectoActivoId) {
+                $subQuery->select(DB::raw(1))
+                    ->from('curso_proyecto')
+                    ->whereColumn('curso_proyecto.curso_id', 'cursos.id')
+                    ->where('curso_proyecto.proyecto_id', $proyectoActivoId);
+            })
+            ->where(function ($q) use ($avisoSql, $caducadoSql, $noAptoSql) {
+                $q->whereRaw($noAptoSql)
+                    ->orWhere(function ($sub) use ($avisoSql, $caducadoSql) {
+                        $sub->where('curso_personal.apto', true)
+                            ->whereNotNull('cursos.meses_validez')
+                            ->where(function ($inner) use ($avisoSql, $caducadoSql) {
+                                $inner->whereRaw($avisoSql)
+                                    ->orWhereRaw($caducadoSql);
+                            });
+                    });
             });
-
-        if ($currentUser->role !== 'superadmin') {
-            $misProyectosIds = $currentUser->proyectos->pluck('id')->toArray();
-            
-            $query->join('personal_proyecto', 'personal.id', '=', 'personal_proyecto.personal_id')
-                  ->whereIn('personal_proyecto.proyecto_id', $misProyectosIds)
-                  ->distinct(); 
-        }
-
 
         $alertas = $query->selectRaw(
                 "personal.id as personal_id,
@@ -265,10 +312,14 @@ class CursoController extends Controller
                 cursos.id as curso_id,
                 cursos.nombre as curso_nombre,
                 curso_personal.fecha_realizacion,
-                DATE_ADD(curso_personal.fecha_realizacion, INTERVAL cursos.meses_validez MONTH) as fecha_caducidad,
-                CASE WHEN $caducadoSql THEN 'Caducado' ELSE 'En Aviso' END as estado"
+                CASE WHEN cursos.meses_validez IS NOT NULL THEN $caducidadSql ELSE NULL END as fecha_caducidad,
+                CASE
+                    WHEN $noAptoSql THEN 'No Apto'
+                    WHEN $caducadoSql THEN 'Caducado'
+                    ELSE 'En Aviso'
+                END as estado"
             )
-            ->orderByRaw("CASE WHEN $caducadoSql THEN 0 ELSE 1 END")
+            ->orderByRaw("CASE WHEN $noAptoSql THEN 0 WHEN $caducadoSql THEN 1 ELSE 2 END")
             ->orderBy('fecha_caducidad')
             ->get();
 
@@ -277,15 +328,27 @@ class CursoController extends Controller
         ]);
     }
 
-    private function validateCurso(Request $request, ?int $ignoreId = null): array
+    private function validateCurso(Request $request, ?int $ignoreId = null, ?array $proyectoIds = null): array
     {
+        $proyectosScopeIds = $proyectoIds ?? $this->getMisProyectosIds();
+
         return $request->validate([
             'categoria' => ['required', 'string', 'max:255'],
             'nombre' => [
                 'required',
                 'string',
                 'max:255',
-                Rule::unique('cursos', 'nombre')->ignore($ignoreId),
+                Rule::unique('cursos', 'nombre')
+                    ->where(function ($query) use ($proyectosScopeIds) {
+                        if ($proyectosScopeIds !== null) {
+                            $query->whereIn('id', function ($sub) use ($proyectosScopeIds) {
+                                $sub->select('curso_id')
+                                    ->from('curso_proyecto')
+                                    ->whereIn('proyecto_id', $proyectosScopeIds);
+                            });
+                        }
+                    })
+                    ->ignore($ignoreId),
             ],
             'descripcion' => 'nullable|string|max:2000',
             'meses_validez' => 'nullable|integer|min:1|max:120',
@@ -296,10 +359,12 @@ class CursoController extends Controller
     private function getCategoriasActivas(): array
     {
         $configCategories = array_keys(config('cursos.categories', []));
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
         $dbCategories = Curso::select('categoria')
             ->distinct()
             ->whereNotNull('categoria')
+            ->whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
             ->pluck('categoria')
             ->toArray();
 
@@ -311,68 +376,66 @@ class CursoController extends Controller
 
     public function export($id)
     {
-        // --- GUARDIA DE LA MURALLA ---
-        $this->authorize('cursos.export');
+        abort_unless(auth()->user()?->canAny(['cursos.export', 'cursos.view', 'cursos.edit']), 403);
 
-        // 1. Recuperamos el curso y sus trabajadores con los datos de la tabla pivote
-        $curso = \App\Models\Curso::with(['personal' => function($query) {
-            $query->withPivot('fecha_realizacion', 'apto'); 
-        }])->findOrFail($id);
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
-        // 2. Definimos el nombre del archivo
+        $curso = Curso::with([
+            'personal' => function ($query) use ($proyectoActivoId) {
+                $query->whereHas('proyectos', fn ($proyectoQuery) => $proyectoQuery->where('proyectos.id', $proyectoActivoId))
+                    ->with('puestoTrabajo')
+                    ->withPivot('fecha_realizacion', 'apto')
+                    ->orderBy('name')
+                    ->orderBy('apellido');
+            },
+        ])->findOrFail($id);
+
+        $this->authorizeCursoProyecto($curso);
+
         $fileName = 'asistentes_curso_' . $curso->id . '_' . date('Y-m-d') . '.csv';
 
-        // 3. Preparamos las cabeceras HTTP para forzar la descarga en el navegador
         $headers = [
             "Content-type"        => "text/csv; charset=UTF-8",
             "Content-Disposition" => "attachment; filename=$fileName",
             "Pragma"              => "no-cache",
             "Cache-Control"       => "must-revalidate, post-check=0, pre-check=0",
-            "Expires"             => "0"
+            "Expires"             => "0",
         ];
 
-        // 4. Creamos la función de retorno que escribirá los datos
-        $callback = function() use($curso) {
-            // Abrimos un flujo de salida directamente hacia el navegador
+        $callback = function () use ($curso) {
             $file = fopen('php://output', 'w');
-
-            // Añadimos el BOM para que Excel lea las tildes y ñ correctamente
             fputs($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
-            // Escribimos la primera fila (Cabeceras actualizadas con Departamento)
             fputcsv($file, ['ID RRHH', 'Trabajador', 'Departamento', 'Puesto', 'DNI / NIE', 'Teléfono', 'Fecha Realización', 'Caducidad', 'Estado'], ';');
 
             $hoy = \Carbon\Carbon::now()->startOfDay();
 
-            // Recorremos los trabajadores y escribimos una fila por cada uno
             foreach ($curso->personal as $trabajador) {
-                
-                // CORRECCIÓN 1: Campos correctos para nombre y apellido
                 $nombreCompleto = trim($trabajador->name . ' ' . $trabajador->apellido);
-                
-                // CORRECCIÓN 2: Asegurar el ID RRHH
                 $idRrhh = $trabajador->id_rrhh ?: '—';
 
-                // NUEVO 3: Procesar Departamento (Misma lógica que en las vistas)
-                $deptos = is_string($trabajador->departamento) 
-                    ? json_decode($trabajador->departamento, true) ?? explode(',', $trabajador->departamento) 
+                $deptos = is_string($trabajador->departamento)
+                    ? json_decode($trabajador->departamento, true) ?? explode(',', $trabajador->departamento)
                     : (array) $trabajador->departamento;
                 $departamentoStr = !empty($deptos) ? strtoupper(implode(', ', $deptos)) : 'SIN DEPARTAMENTO';
 
-                // CORRECCIÓN 4: Prevención de errores con fechas nulas y lógica de estado real
+                $nombrePuesto = optional($trabajador->puestoTrabajo)->nombre ?: ($trabajador->puesto ?: '—');
+
                 $fechaRealizacionRaw = $trabajador->pivot->fecha_realizacion;
                 $esApto = (bool) $trabajador->pivot->apto;
-                
+
                 $fechaRealizacionFormat = '—';
                 $caducidadFormat = '—';
                 $estado = 'Vigente';
 
-                if (!$esApto) {
-                    $estado = 'No Apto';
-                } elseif ($fechaRealizacionRaw) {
+                if ($fechaRealizacionRaw) {
                     $fechaRealizacion = \Carbon\Carbon::parse($fechaRealizacionRaw)->startOfDay();
                     $fechaRealizacionFormat = $fechaRealizacion->format('d/m/Y');
-                    
+                }
+
+                if (!$esApto) {
+                    $estado = $fechaRealizacionRaw ? 'No Apto' : 'Pendiente de realizar';
+                } elseif ($fechaRealizacionRaw) {
                     if ($curso->meses_validez) {
                         $fechaCaducidad = $fechaRealizacion->copy()->addMonths($curso->meses_validez);
                         $fechaAviso = $fechaCaducidad->copy()->subDays($curso->dias_aviso_previo ?? 30);
@@ -390,64 +453,104 @@ class CursoController extends Controller
                     $estado = 'Pendiente de fecha';
                 }
 
-                // Escribimos la fila en el CSV
                 fputcsv($file, [
-                    $idRrhh ?: '—',
+                    $idRrhh,
                     $nombreCompleto ?: '—',
-                    $departamentoStr ?: '—',
-                    optional($trabajador->puestoTrabajo)->nombre ?: '—',
+                    $departamentoStr,
+                    $nombrePuesto,
                     $trabajador->dni_nie ?: '—',
                     $trabajador->telefono ?: '—',
                     $fechaRealizacionFormat,
                     $caducidadFormat,
-                    $estado
+                    $estado,
                 ], ';');
             }
 
             fclose($file);
         };
 
-        // 5. Retornamos la respuesta en flujo usando la clase de Symfony de Laravel
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($callback, 200, $headers);
+        return new StreamedResponse($callback, 200, $headers);
     }
 
-    /**
-     * Sincroniza los perfiles formativos (puestos) de un trabajador y dispara la macro.
-     */
+    public function exportPdf(Curso $curso)
+    {
+        abort_unless(auth()->user()?->canAny(['cursos.export', 'cursos.view', 'cursos.edit']), 403);
+        $this->authorizeCursoProyecto($curso);
+
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
+
+        $curso->load([
+            'personal' => function ($query) use ($proyectoActivoId) {
+                $query->whereHas('proyectos', fn ($pq) => $pq->where('proyectos.id', $proyectoActivoId))
+                    ->with('puestoTrabajo')
+                    ->withPivot('fecha_realizacion', 'apto')
+                    ->orderBy('name')
+                    ->orderBy('apellido');
+            },
+        ]);
+
+        $fileName = 'asistentes_curso_' . \Illuminate\Support\Str::slug($curso->nombre) . '_' . date('Y-m-d') . '.pdf';
+
+        if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+            return \Barryvdh\DomPDF\Facade\Pdf::loadView('cursos.pdf-asistentes', compact('curso'))
+                ->setPaper('a4', 'landscape')
+                ->download($fileName);
+        }
+
+        if (class_exists(\Dompdf\Dompdf::class)) {
+            $html = view('cursos.pdf-asistentes', compact('curso'))->render();
+            $dompdf = new \Dompdf\Dompdf();
+            $dompdf->setPaper('A4', 'landscape');
+            $dompdf->loadHtml($html);
+            $dompdf->render();
+
+            return response($dompdf->output(), 200, [
+                'Content-Type' => 'application/pdf',
+                'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+            ]);
+        }
+
+        return view('cursos.pdf-asistentes', compact('curso'));
+    }
+
     public function syncPuestos(Request $request, Personal $personal)
     {
-        // --- GUARDIA DE LA MURALLA ---
-        $this->authorize('cursos.edit');
+        abort_unless(auth()->user()?->canAny(['cursos.edit', 'cursos.normas']), 403);
+        $this->authorizePersonalProyecto($personal);
+
+        $allowedProyectoIds = $personal->proyectos()->pluck('proyectos.id')->map(fn ($id) => (int) $id)->all();
+        $misProyectosIds = $this->getMisProyectosIds();
+        if ($misProyectosIds !== null) {
+            $allowedProyectoIds = array_values(array_intersect($allowedProyectoIds, array_map('intval', $misProyectosIds)));
+        }
 
         $request->validate([
             'puestos' => 'nullable|array',
-            'puestos.*' => 'exists:puestos,id'
+            'puestos.*' => [
+                Rule::exists('puestos', 'id')->where(fn ($q) => $q->whereIn('proyecto_id', $allowedProyectoIds ?: [0])),
+            ],
         ]);
 
-        // 1. Sincronizamos la tabla pivote personal_puesto
         if ($request->has('puestos')) {
             $personal->puestos()->sync($request->puestos);
         } else {
             $personal->puestos()->detach();
         }
 
-        // 2. Disparamos la macro para inyectar los cursos
         $this->aplicarMacroDeCursos($personal);
 
         return redirect()->back()->with('success', 'Perfiles formativos actualizados. Cursos requeridos inyectados correctamente.');
     }
 
     /**
-     * Motor de automatización (Aislado en el módulo de cursos)
+     * Motor de automatización (Alineado con perfiles activos)
      */
-    private function aplicarMacroDeCursos(Personal $personal)
+    private function aplicarMacroDeCursos(Personal $personal): void
     {
-        // Cargamos los puestos con sus cursos obligatorios
-        $personal->load('puestos.cursos');
+        $puestosActivos = $personal->puestos()->where('puestos.activo', true)->with('cursos')->get();
 
         $cursosObligatoriosIds = [];
-
-        foreach ($personal->puestos as $puesto) {
+        foreach ($puestosActivos as $puesto) {
             foreach ($puesto->cursos as $curso) {
                 $cursosObligatoriosIds[] = $curso->id;
             }
@@ -461,60 +564,79 @@ class CursoController extends Controller
             $syncData = [];
             foreach ($cursosNuevos as $cursoId) {
                 $syncData[$cursoId] = [
-                    'apto' => false, // Aún no lo ha superado
+                    'apto' => false,
                     'fecha_realizacion' => null,
-                    'descripcion_aptitud' => 'Asignado automáticamente por perfil formativo.'
+                    'descripcion_aptitud' => 'Asignado automáticamente por perfil formativo.',
                 ];
             }
-            $personal->cursos()->attach($syncData);
+            $personal->cursos()->syncWithoutDetaching($syncData);
         }
     }
 
-    /**
-     * Añade un perfil formativo y dispara la macro vía AJAX
-     */
     public function addPuesto(Request $request, Personal $personal)
     {
-        // --- GUARDIA DE LA MURALLA ---
-        $this->authorize('cursos.edit');
+        abort_unless(auth()->user()?->canAny(['cursos.edit', 'cursos.normas']), 403);
+        $this->authorizePersonalProyecto($personal);
 
         $request->validate(['puesto_id' => 'required|exists:puestos,id']);
 
-        // Vinculamos sin duplicar
-        $personal->puestos()->syncWithoutDetaching([$request->puesto_id]);
+        $puesto = Puesto::findOrFail($request->puesto_id);
+        $misProyectosIds = $this->getMisProyectosIds();
+        if ($misProyectosIds !== null) {
+            abort_unless(
+                in_array((int) $puesto->proyecto_id, array_map('intval', $misProyectosIds), true),
+                403,
+                'No tienes acceso a un perfil formativo de otra sede.'
+            );
+        }
 
-        // Disparamos la macro para inyectar los cursos de ese puesto
+        $personal->puestos()->syncWithoutDetaching([$puesto->id]);
+
         $this->aplicarMacroDeCursos($personal);
 
         return response()->json([
             'success' => true,
-            'message' => 'Perfil añadido y macro ejecutada.'
+            'message' => 'Perfil añadido y macro ejecutada.',
         ]);
     }
 
-    /**
-     * Quita un perfil formativo vía AJAX
-     */
-    public function removePuesto(Personal $personal, \App\Models\Puesto $puesto)
+    public function removePuesto(Personal $personal, Puesto $puesto)
     {
-        // --- GUARDIA DE LA MURALLA ---
-        $this->authorize('cursos.edit');
+        abort_unless(auth()->user()?->canAny(['cursos.edit', 'cursos.normas']), 403);
+        $this->authorizePersonalProyecto($personal);
+
+        $misProyectosIds = $this->getMisProyectosIds();
+        if ($misProyectosIds !== null) {
+            abort_unless(
+                in_array((int) $puesto->proyecto_id, array_map('intval', $misProyectosIds), true),
+                403,
+                'No tienes acceso a un perfil formativo de otra sede.'
+            );
+        }
 
         $personal->puestos()->detach($puesto->id);
 
         return response()->json([
             'success' => true,
-            'message' => 'Perfil eliminado correctamente.'
+            'message' => 'Perfil eliminado correctamente.',
         ]);
     }
 
-    // 1. MUESTRA LA PANTALLA CON LOS CORREOS Y EL HORARIO
-    public function configAlertas()
+    private function prlSettingKey(string $baseKey, int $proyectoId): string
     {
-        // --- GUARDIA DE LA MURALLA ---
+        return "{$baseKey}_proyecto_{$proyectoId}";
+    }
+
+    public function configAlertas(Request $request)
+    {
         $this->authorize('cursos.alertas');
 
-        $emailSetting = Setting::where('key', 'alertas_prl_email')->first();
+        $proyectoId = $this->resolveProyectoForCorrelativo($request);
+        $proyecto = Proyecto::find($proyectoId);
+
+        $emailKey = $this->prlSettingKey('alertas_prl_email', $proyectoId);
+        $emailSetting = Setting::where('key', $emailKey)->first()
+            ?? Setting::where('key', 'alertas_prl_email')->first();
         $emails = [];
 
         if ($emailSetting && $emailSetting->value) {
@@ -522,135 +644,135 @@ class CursoController extends Controller
             $emails = (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) ? $decoded : [$emailSetting->value];
         }
 
-        // Leemos el horario actual para mostrarlo en el formulario
-        $dia = Setting::where('key', 'alertas_prl_dia')->value('value') ?? '1';
-        $hora = Setting::where('key', 'alertas_prl_hora')->value('value') ?? '08:00';
+        $dia = Setting::where('key', $this->prlSettingKey('alertas_prl_dia', $proyectoId))->value('value')
+            ?? Setting::where('key', 'alertas_prl_dia')->value('value')
+            ?? '1';
+        $hora = Setting::where('key', $this->prlSettingKey('alertas_prl_hora', $proyectoId))->value('value')
+            ?? Setting::where('key', 'alertas_prl_hora')->value('value')
+            ?? '08:00';
 
-        // Leemos la configuración de los checkboxes (Si no existen, se asume 'true' por defecto)
-        $enviarCaducidades = Setting::where('key', 'alertas_prl_enviar_caducidades')->value('value');
+        $enviarCaducidades = Setting::where('key', $this->prlSettingKey('alertas_prl_enviar_caducidades', $proyectoId))->value('value');
         $enviarCaducidades = $enviarCaducidades === null ? true : (bool) $enviarCaducidades;
 
-        $enviarPendientes = Setting::where('key', 'alertas_prl_enviar_pendientes')->value('value');
+        $enviarPendientes = Setting::where('key', $this->prlSettingKey('alertas_prl_enviar_pendientes', $proyectoId))->value('value');
         $enviarPendientes = $enviarPendientes === null ? true : (bool) $enviarPendientes;
 
-        return view('cursos.config_alertas', compact('emails', 'dia', 'hora', 'enviarCaducidades', 'enviarPendientes'));
+        return view('cursos.config_alertas', compact('emails', 'dia', 'hora', 'enviarCaducidades', 'enviarPendientes', 'proyecto'));
     }
 
-    // 2. GUARDA UN CORREO NUEVO EN LA LISTA
     public function storeConfigAlertas(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.alertas');
 
         $request->validate([
-            'email' => 'required|email'
+            'email' => 'required|email',
         ], [
             'email.required' => 'El correo electrónico es obligatorio.',
-            'email.email' => 'Debes introducir un formato de correo válido.'
+            'email.email' => 'Debes introducir un formato de correo válido.',
         ]);
 
-        $emailSetting = Setting::firstOrCreate(['key' => 'alertas_prl_email'], ['value' => '[]']);
-        
+        $proyectoId = $this->resolveProyectoForCorrelativo($request);
+        $emailKey = $this->prlSettingKey('alertas_prl_email', $proyectoId);
+
+        $emailSetting = Setting::firstOrCreate(['key' => $emailKey], ['value' => '[]']);
+
         $decoded = json_decode($emailSetting->value, true);
         $emails = (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) ? $decoded : (empty($emailSetting->value) ? [] : [$emailSetting->value]);
 
-        // Si el correo no está ya en la lista, lo añadimos
-        if (!in_array($request->email, $emails)) {
+        if (!in_array($request->email, $emails, true)) {
             $emails[] = $request->email;
             $emailSetting->update(['value' => json_encode($emails)]);
-            return redirect()->route('cursos.config.alertas')->with('success', 'Correo añadido a la lista de destinatarios.');
+            return redirect()->route('cursos.config.alertas')->with('success', 'Correo añadido a la lista de destinatarios de este proyecto.');
         }
 
         return redirect()->route('cursos.config.alertas')->with('error', 'Ese correo ya está en la lista.');
     }
 
-    // 3. ELIMINA UN CORREO DE LA LISTA
     public function destroyConfigAlertas(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.alertas');
 
+        $proyectoId = $this->resolveProyectoForCorrelativo($request);
+        $emailKey = $this->prlSettingKey('alertas_prl_email', $proyectoId);
+
         $emailToRemove = $request->input('email_to_remove');
-        $emailSetting = Setting::where('key', 'alertas_prl_email')->first();
+        $emailSetting = Setting::where('key', $emailKey)->first();
 
         if ($emailSetting && $emailToRemove) {
             $emails = json_decode($emailSetting->value, true) ?? [];
-            
-            // Filtramos la lista para quitar el correo que nos mandan borrar
-            $emails = array_filter($emails, function($e) use ($emailToRemove) {
+
+            $emails = array_filter($emails, function ($e) use ($emailToRemove) {
                 return $e !== $emailToRemove;
             });
 
-            // Guardamos la nueva lista reconstruyendo los índices numéricos
             $emailSetting->update(['value' => json_encode(array_values($emails))]);
         }
 
         return redirect()->route('cursos.config.alertas')->with('success', 'Correo eliminado de la lista.');
     }
 
-    // 4. GUARDA LOS DÍAS, HORAS Y CHECKBOXES DEL SERVIDOR
     public function storeHorarioAlertas(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.alertas');
 
-        // 1. Validamos los datos de entrada
         $request->validate([
-            'dia_envio' => 'required',
-            'hora_envio' => 'required',
+            'dia_envio' => ['required', 'integer', 'min:1', 'max:7'],
+            'hora_envio' => ['required', 'date_format:H:i'],
             'enviar_caducidades' => 'nullable|boolean',
             'enviar_pendientes' => 'nullable|boolean',
         ]);
 
-        // 2. Guardado blindado para el DÍA (Evita bloqueos de Asignación Masiva)
-        $settingDia = Setting::firstOrNew(['key' => 'alertas_prl_dia']);
-        $settingDia->value = $request->dia_envio;
-        $settingDia->save();
+        $proyectoId = $this->resolveProyectoForCorrelativo($request);
 
-        // 3. Guardado blindado para la HORA
-        $settingHora = Setting::firstOrNew(['key' => 'alertas_prl_hora']);
-        $settingHora->value = $request->hora_envio;
-        $settingHora->save();
+        Setting::updateOrCreate(
+            ['key' => $this->prlSettingKey('alertas_prl_dia', $proyectoId)],
+            ['value' => $request->dia_envio]
+        );
 
-        // 4. Guardado de Checkbox: Caducidades
-        $settingCaducidades = Setting::firstOrNew(['key' => 'alertas_prl_enviar_caducidades']);
-        $settingCaducidades->value = $request->boolean('enviar_caducidades') ? '1' : '0';
-        $settingCaducidades->save();
+        Setting::updateOrCreate(
+            ['key' => $this->prlSettingKey('alertas_prl_hora', $proyectoId)],
+            ['value' => $request->hora_envio]
+        );
 
-        // 5. Guardado de Checkbox: Pendientes
-        $settingPendientes = Setting::firstOrNew(['key' => 'alertas_prl_enviar_pendientes']);
-        $settingPendientes->value = $request->boolean('enviar_pendientes') ? '1' : '0';
-        $settingPendientes->save();
+        Setting::updateOrCreate(
+            ['key' => $this->prlSettingKey('alertas_prl_enviar_caducidades', $proyectoId)],
+            ['value' => $request->boolean('enviar_caducidades') ? '1' : '0']
+        );
+
+        Setting::updateOrCreate(
+            ['key' => $this->prlSettingKey('alertas_prl_enviar_pendientes', $proyectoId)],
+            ['value' => $request->boolean('enviar_pendientes') ? '1' : '0']
+        );
 
         return redirect()->route('cursos.config.alertas')
-                         ->with('success', 'Configuración y frecuencia de envío actualizadas correctamente.');
+                         ->with('success', 'Configuración y frecuencia de envío actualizadas para este proyecto.');
     }
 
-    // 5. EJECUCIÓN MANUAL DEL COMANDO DE CADUCIDADES
-    public function enviarAlertaManual()
+    public function enviarAlertaManual(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.alertas');
 
-        // Ejecutamos el comando silenciosamente en el servidor
-        Artisan::call('cursos:notificar-caducidades');
+        $proyectoId = $this->resolveProyectoForCorrelativo($request);
+
+        Artisan::call('cursos:notificar-caducidades', [
+            '--proyecto' => $proyectoId,
+        ]);
 
         return redirect()->route('cursos.config.alertas')
-                         ->with('success', 'Orden de escaneo ejecutada. Si hay caducidades, el correo se ha enviado.');
+                         ->with('success', 'Orden de escaneo ejecutada para este proyecto. Si hay caducidades, el correo se ha enviado.');
     }
-    
-    // 6. EJECUCIÓN MANUAL DEL COMANDO DE PENDIENTES (NUEVO)
-    public function enviarAlertaManualPendientes()
+
+    public function enviarAlertaManualPendientes(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('cursos.alertas');
 
-        // Asumimos que este comando Artisan será el encargado de gestionar los pendientes de revisión.
-        // Si tienes otro nombre para este comando en el futuro, cámbialo aquí.
-        Artisan::call('cursos:notificar-pendientes');
+        $proyectoId = $this->resolveProyectoForCorrelativo($request);
+
+        Artisan::call('cursos:notificar-pendientes', [
+            '--proyecto' => $proyectoId,
+        ]);
 
         return redirect()->route('cursos.config.alertas')
-                         ->with('success', 'Aviso manual procesado. Si hay trabajadores pendientes de revisión, el correo se ha enviado.');
+                         ->with('success', 'Aviso manual procesado para este proyecto. Si hay trabajadores pendientes de revisión, el correo se ha enviado.');
     }
-    
 }

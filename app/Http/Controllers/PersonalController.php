@@ -5,12 +5,18 @@ namespace App\Http\Controllers;
 use App\Models\Curso;
 use App\Models\Personal;
 use App\Models\SalidaStock;
+use App\Models\InventarioMovimiento;
+use App\Models\EquipoInformatico;
+use App\Models\HerramientaPlanta;
+use App\Models\AparatoCalibrable;
 use App\Models\Proyecto;
-use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 use App\Models\Departamento;
 use App\Models\Puesto;
 use App\Models\PuestoTrabajo;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 
 class PersonalController extends Controller
 {
@@ -21,7 +27,6 @@ class PersonalController extends Controller
 
     public function index(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA (Interruptor Maestro) ---
         $this->authorize('personal.view');
 
         $query = (string) $request->input('q', '');
@@ -39,20 +44,15 @@ class PersonalController extends Controller
         $alertaNombre = (string) $request->input('alerta_nombre', 'any');
         $alertaNombre = in_array($alertaNombre, ['any', 'with', 'without'], true) ? $alertaNombre : 'any';
 
-        $buildQuery = function () use ($query, $alertaNombre, $alertaLimite, $user) {
-            $personalQuery = Personal::query()->with([
-                'proyectos',
-                'cursos' => fn ($query) => $query->orderBy('nombre'),
-            ]);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
-            // --- FILTRO GEOGRÁFICO / PROYECTOS (MURO INVISIBLE) ---
-            if ($user && $user->role !== 'superadmin') {
-                $misProyectosIds = $user->proyectos->pluck('id')->toArray();
-                
-                $personalQuery->whereHas('proyectos', function ($q) use ($misProyectosIds) {
-                    $q->whereIn('proyectos.id', $misProyectosIds);
-                });
-            }
+        $buildQuery = function () use ($query, $alertaNombre, $alertaLimite, $proyectoActivoId) {
+            $personalQuery = Personal::query()
+                ->whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+                ->with([
+                    'proyectos',
+                    'cursos' => fn ($query) => $query->orderBy('nombre'),
+                ]);
 
             if ($query !== '') {
                 $personalQuery->where(function ($subQuery) use ($query) {
@@ -90,15 +90,14 @@ class PersonalController extends Controller
         };
 
         if ($export === 'csv') {
-            // Requerimos permiso de bulk para exportar
             $this->authorize('personal.export');
-            
+
             $rows = $buildQuery()->get();
 
             return response()->streamDownload(function () use ($rows) {
                 $handle = fopen('php://output', 'w');
                 fwrite($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-                fputcsv($handle, ['ID', 'Nombre', 'Apellido', 'DNI/NIE', 'Telefono', 'Departamento', 'Estado', 'Proyectos']);
+                fputcsv($handle, ['ID', 'Nombre', 'Apellido', 'DNI/NIE', 'Telefono', 'Departamento', 'Estado', 'Sin Tallas', 'Proyectos'], ';');
 
                 foreach ($rows as $row) {
                     fputcsv($handle, [
@@ -107,11 +106,11 @@ class PersonalController extends Controller
                         $row->apellido,
                         $row->dni_nie,
                         $row->telefono,
-                        $row->departamento,
+                        is_array($row->departamento) ? implode(', ', $row->departamento) : $row->departamento,
                         $row->activo ? 'Activo' : 'Inactivo',
                         $row->sin_tallas ? 'Sí' : 'No',
                         $row->proyectos->pluck('nombre')->join(' | '),
-                    ]);
+                    ], ';');
                 }
 
                 fclose($handle);
@@ -121,8 +120,7 @@ class PersonalController extends Controller
         $personals = $buildQuery()->paginate(12)->withQueryString();
         $personals->getCollection()->transform(function (Personal $personal) use ($alertaLimite) {
             $hoy = \Carbon\Carbon::now()->startOfDay();
-            
-            // Calculamos el estado exacto de la revisión médica
+
             if ($personal->proxima_revision_medica) {
                 $prox = \Carbon\Carbon::parse($personal->proxima_revision_medica)->startOfDay();
                 if ($hoy->gt($prox)) {
@@ -135,9 +133,7 @@ class PersonalController extends Controller
             } else {
                 $personal->estado_medico = 'ok';
             }
-            
-            // Mantenemos la variable original para no romper el CSS de la fila, 
-            // pero ahora basándonos en los nuevos estados.
+
             $personal->alerta_revision_medica = in_array($personal->estado_medico, ['caducada', 'aviso']);
 
             $cursosAptos = $personal->cursos->filter(fn ($curso) => (bool) ($curso->pivot->apto ?? false))->count();
@@ -170,34 +166,40 @@ class PersonalController extends Controller
 
             return $personal;
         });
-        
-        $personalTotalQuery = Personal::query();
-        $personalActivosQuery = Personal::where('activo', true);
-        $avisosCountQuery = Personal::whereNotNull('proxima_revision_medica');
 
-        if ($user && $user->role !== 'superadmin') {
-            $misProyectosIds = $user->proyectos->pluck('id')->toArray();
-            
-            $filtroProyectos = function ($q) use ($misProyectosIds) {
-                $q->whereIn('proyectos.id', $misProyectosIds);
-            };
+        $filtroProyectoActivo = fn ($q) => $q->where('proyectos.id', $proyectoActivoId);
 
-            $personalTotalQuery->whereHas('proyectos', $filtroProyectos);
-            $personalActivosQuery->whereHas('proyectos', $filtroProyectos);
-            $avisosCountQuery->whereHas('proyectos', $filtroProyectos);
-        }
-
-        $personalTotal = $personalTotalQuery->count();
-        $personalActivos = $personalActivosQuery->count();
+        $personalTotal = Personal::whereHas('proyectos', $filtroProyectoActivo)->count();
+        $personalActivos = Personal::where('activo', true)->whereHas('proyectos', $filtroProyectoActivo)->count();
 
         if ($alertaLimite) {
-            $avisosCountQuery->where('proxima_revision_medica', '<=', $alertaLimite);
-            $avisosCount = $avisosCountQuery->count();
+            $avisosCount = Personal::whereNotNull('proxima_revision_medica')
+                ->where('proxima_revision_medica', '<=', $alertaLimite)
+                ->whereHas('proyectos', $filtroProyectoActivo)
+                ->count();
         } else {
             $avisosCount = 0;
         }
 
-        $cursosCatalogo = Curso::all();
+        // Cálculo de tallas faltantes filtrado por el proyecto activo
+        $tallasFaltantes = 0;
+        $columnasTallas = ['camiseta', 'chaqueta', 'sudadera', 'pantalon', 'calzado', 'guantes', 'casco', 'gafas', 'bolsa_fod'];
+        $personalNecesitaEpi = Personal::where('activo', true)
+            ->where('sin_tallas', false)
+            ->whereHas('proyectos', $filtroProyectoActivo)
+            ->get($columnasTallas);
+
+        foreach ($personalNecesitaEpi as $p) {
+            foreach ($columnasTallas as $col) {
+                if (empty($p->{$col})) {
+                    $tallasFaltantes++;
+                }
+            }
+        }
+
+        $cursosCatalogo = Curso::whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+            ->orderBy('nombre')
+            ->get();
         $departamentos = Departamento::orderBy('nombre')->get();
 
         if ($request->ajax()) {
@@ -214,49 +216,54 @@ class PersonalController extends Controller
             'avisosCount' => $avisosCount,
             'personalTotal' => $personalTotal,
             'personalActivos' => $personalActivos,
+            'tallasFaltantes' => $tallasFaltantes,
             'cursosCatalogo' => $cursosCatalogo,
             'departamentos' => $departamentos,
         ]);
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.create');
 
+        $user = auth()->user();
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
         $personal = new Personal(['activo' => true]);
+
+        $proyectos = ($user && $user->role === 'superadmin')
+            ? Proyecto::orderBy('nombre')->get()
+            : ($user?->proyectos()->orderBy('nombre')->get() ?? collect());
+
         $departamentos = Departamento::orderBy('nombre')->get();
-        
-        // CORREGIDO: Cargamos los nuevos Puestos de Trabajo
-        $puestosTrabajoCatalogo = PuestoTrabajo::where('activo', true)->orderBy('nombre')->get();
+        $puestosTrabajoCatalogo = PuestoTrabajo::where('proyecto_id', $proyectoActivoId)
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->get();
 
         return view('personal.edit', [
             'personal' => $personal,
             'isCreate' => true,
-            'proyectos' => Proyecto::orderBy('nombre')->get(),
-            'departamentos' => $departamentos, 
-            'puestosTrabajoCatalogo' => $puestosTrabajoCatalogo // Pasamos la variable correcta
+            'proyectoActivoId' => $proyectoActivoId,
+            'proyectos' => $proyectos,
+            'departamentos' => $departamentos,
+            'puestosTrabajoCatalogo' => $puestosTrabajoCatalogo,
         ]);
     }
 
     public function store(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.create');
 
         $validated = $this->validatePersonal($request);
 
-       // --- DETECCIÓN Y AUTO-CÁLCULO DE REVISIÓN MÉDICA ---
         if (!empty($validated['ultima_revision_medica']) && !empty($validated['puesto_trabajo_id'])) {
-            $puestoTrabajo = \App\Models\PuestoTrabajo::find($validated['puesto_trabajo_id']);
+            $puestoTrabajo = PuestoTrabajo::find($validated['puesto_trabajo_id']);
             $meses = $puestoTrabajo ? ($puestoTrabajo->periodicidad_meses ?? 12) : 12;
-            
-            // Fecha teórica según la periodicidad del puesto
+
             $fechaCalculada = \Carbon\Carbon::parse($validated['ultima_revision_medica'])
                 ->addMonths($meses)
                 ->format('Y-m-d');
 
-            // Si el usuario especificó una fecha distinta a la calculada, se marca como manual
             if (!empty($validated['proxima_revision_medica']) && $validated['proxima_revision_medica'] !== $fechaCalculada) {
                 $validated['revision_medica_manual'] = true;
             } else {
@@ -265,144 +272,175 @@ class PersonalController extends Controller
             }
         }
 
-        // --- FILTRO SANITIZADOR DE DATOS SENSIBLES ---
         if (!auth()->user()->can('personal.medico')) {
             unset($validated['ultima_revision_medica'], $validated['proxima_revision_medica'], $validated['ultima_graduacion'], $validated['proxima_graduacion'], $validated['reconocido_en'], $validated['graduado_en']);
         }
         if (!auth()->user()->can('personal.tallas')) {
-            unset($validated['camiseta'], $validated['chaqueta'], $validated['sudadera'], $validated['pantalon'], $validated['calzado'], $validated['casco'], $validated['gafas'], $validated['guantes'], $validated['bolsa_fod'], $validated['sin_tallas']); // <-- AÑADIR A ESTE ARRAY
+            unset($validated['camiseta'], $validated['chaqueta'], $validated['sudadera'], $validated['pantalon'], $validated['calzado'], $validated['casco'], $validated['gafas'], $validated['guantes'], $validated['bolsa_fod'], $validated['sin_tallas']);
         }
 
-        $proyectoIds = $validated['proyecto_ids'] ?? [];
-
-        // --- AUTO-ASIGNACIÓN DE SEDE ---
         $user = auth()->user();
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
+        $proyectoIds = array_values(array_filter(array_map('intval', (array) ($validated['proyecto_ids'] ?? []))));
+
         if ($user && $user->role !== 'superadmin') {
-            $proyectoIds = $user->proyectos->pluck('id')->toArray();
+            $misProyectosIds = $user->proyectos->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $proyectoIds = array_values(array_intersect($proyectoIds, $misProyectosIds));
         }
 
-        // Comprobamos si la petición trae al menos un departamento seleccionado
-        if ($request->has('departamento')) {
-            $validated['departamento'] = is_array($request->input('departamento')) 
-                ? implode(',', $request->input('departamento')) 
-                : $request->input('departamento');
-        } else {
-            // Si no trae nada, significa que el usuario ha deseleccionado todo, forzamos el nulo
-            $validated['departamento'] = null;
+        if (empty($proyectoIds)) {
+            $proyectoIds = [$proyectoActivoId];
         }
+
+        $departamentos = array_values(array_filter((array) $request->input('departamento', [])));
+        $validated['departamento'] = $departamentos ?: null;
 
         $validated['activo'] = $request->boolean('activo', true);
-        
-        // Asignar sin_tallas respetando el filtro
+
         if (isset($validated['sin_tallas'])) {
             $validated['sin_tallas'] = $request->boolean('sin_tallas', false);
         }
 
         $personal = Personal::create($validated);
-        
-        if (!empty($proyectoIds)) {
-            $personal->proyectos()->sync($proyectoIds);
-        }
+        $personal->proyectos()->sync($proyectoIds);
 
         $this->aplicarMacroDeCursos($personal);
 
-        return redirect()->route('personal.index')->with('success', 'Trabajador creado y asignado a tu sede correctamente.');
+        return redirect()->route('personal.index')->with('success', 'Trabajador creado y asignado correctamente.');
     }
 
     public function show(Personal $personal, Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
-        $this->authorize('personal.acciones');
-        
+        abort_unless(auth()->user()->canAny(['personal.view', 'personal.acciones']), 403);
+        $this->authorize('view', $personal);
+        $this->authorizePersonalProyecto($personal);
+
         $personal->load([
             'proyectos',
+            'historialPrl',
             'cursos' => fn ($query) => $query->orderBy('nombre'),
         ]);
 
-        $cursosCatalogo = Curso::orderBy('nombre')->get();
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
+        $cursosCatalogo = Curso::whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+            ->orderBy('nombre')
+            ->get();
         $nombreCompleto = trim(preg_replace('/\s+/', ' ', trim((string) $personal->name . ' ' . (string) $personal->apellido)));
         $nombreNormalizado = mb_strtolower($nombreCompleto);
+        $articuloBuscar = trim((string) $request->input('articulo', ''));
 
-        $salidasQuery = SalidaStock::query()
-            ->orderByDesc('fecha')
-            ->orderByDesc('id');
-
-        $salidas = $salidasQuery
+        // 1. SALIDAS DEL NUEVO KARDEX (InventarioMovimiento)
+        $movimientosKardex = InventarioMovimiento::query()
+            ->where('proyecto_id', $proyectoActivoId)
+            ->where('personal_id', $personal->id)
+            ->where('tipo', 'SALIDA')
+            ->where('estado', 'REGISTRADO')
+            ->with(['lineas.variante.articulo'])
+            ->when($request->input('fecha_desde'), fn ($q, $fecha) => $q->whereDate('created_at', '>=', $fecha))
+            ->when($request->input('fecha_hasta'), fn ($q, $fecha) => $q->whereDate('created_at', '<=', $fecha))
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get()
-            ->filter(function (SalidaStock $salida) use ($nombreNormalizado) {
-                $solicitante = trim((string) ($salida->solicitante ?? ''));
+            ->flatMap(function (InventarioMovimiento $mov) use ($articuloBuscar) {
+                return $mov->lineas->map(function ($linea) use ($mov) {
+                    $var = $linea->variante;
+                    $art = $var?->articulo;
+                    $nombreArticulo = trim((string) ($var?->descripcion ?: ($var?->nombre ?: ($art?->nombre ?: $art?->descripcion ?: 'EPI / Material'))));
 
-                if ($solicitante === '') {
-                    return false;
-                }
-
-                return mb_strtolower(preg_replace('/\s+/', ' ', $solicitante)) === $nombreNormalizado;
-            })
-            ->filter(function (SalidaStock $salida) use ($request) {
-                $fechaDesde = $request->input('fecha_desde');
-                $fechaHasta = $request->input('fecha_hasta');
-
-                if ($fechaDesde && $salida->fecha < \Carbon\Carbon::parse($fechaDesde)->startOfDay()) {
-                    return false;
-                }
-
-                if ($fechaHasta && $salida->fecha > \Carbon\Carbon::parse($fechaHasta)->endOfDay()) {
-                    return false;
-                }
-
-                $articuloBuscar = trim((string) $request->input('articulo'));
-                if ($articuloBuscar !== '') {
-                    $articulos = collect((array) $salida->items)
-                        ->map(fn ($item) => trim((string) ($item['descripcion'] ?? $item['articulo'] ?? $item['nombre'] ?? '')))
-                        ->filter()
-                        ->implode(' ');
-
-                    if (stripos($articulos, $articuloBuscar) === false) {
-                        return false;
-                    }
-                }
-
-                return true;
-            })
-            ->take(8)
-            ->values();
-
-        $historicoSalidas = $salidas->flatMap(function (SalidaStock $salida) {
-            $items = collect((array) $salida->items)
-                ->filter(fn ($item) => is_array($item))
-                ->map(function (array $item) {
-                    $descripcion = trim((string) ($item['descripcion'] ?? $item['articulo'] ?? $item['nombre'] ?? ''));
-                    $cantidad = (float) ($item['cantidad'] ?? 0);
-
-                    return [
-                        'descripcion' => $descripcion,
-                        'cantidad' => $cantidad,
+                    return (object) [
+                        'salida_id' => $mov->id,
+                        'fecha' => optional($mov->created_at)->format('d M Y'),
+                        '_timestamp' => optional($mov->created_at)->timestamp ?? 0,
+                        'articulo' => $nombreArticulo,
+                        'cantidad' => (int) $linea->cantidad,
+                        'ot' => $mov->ot ?: '—',
+                        'estado' => 'Entregado',
+                        'estado_clase' => 'profile-chip profile-chip--ok',
                     ];
-                })
-                ->filter(fn (array $item) => $item['descripcion'] !== '')
-                ->values();
-
-            if ($items->isEmpty()) {
-                $items = collect([['descripcion' => 'Salida de inventario', 'cantidad' => 1]]);
-            }
-
-            return $items->map(function (array $item) use ($salida) {
-                $estadoRaw = (string) ($salida->estado ?: 'Pendiente');
-                $estadoNormalizado = mb_strtolower($estadoRaw);
-
-                return (object) [
-                    'salida_id' => $salida->id,
-                    'fecha' => optional($salida->fecha)->format('d M Y'),
-                    'articulo' => $item['descripcion'],
-                    'cantidad' => $item['cantidad'],
-                    'ot' => $salida->ot ?: '—',
-                    'estado' => ucfirst($estadoNormalizado === 'aceptado' ? 'entregado' : $estadoNormalizado),
-                    'estado_clase' => $estadoNormalizado === 'aceptado' || $estadoNormalizado === 'entregado'
-                        ? 'profile-chip profile-chip--ok'
-                        : 'profile-chip profile-chip--pending',
-                ];
+                })->filter(function ($row) use ($articuloBuscar) {
+                    if ($articuloBuscar === '') {
+                        return true;
+                    }
+                    return stripos($row->articulo, $articuloBuscar) !== false;
+                });
             });
-        })->take(8)->values()->all();
+
+        // 2. SALIDAS LEGACY (SalidaStock)
+        $salidasQuery = SalidaStock::query();
+        if (Schema::hasColumn((new SalidaStock())->getTable(), 'proyecto_id')) {
+            $salidasQuery->where('proyecto_id', $proyectoActivoId);
+        }
+        if (Schema::hasColumn((new SalidaStock())->getTable(), 'personal_id')) {
+            $salidasQuery->where(function ($query) use ($personal, $nombreNormalizado) {
+                $query->where('personal_id', $personal->id)
+                    ->orWhere(function ($legacyQuery) use ($nombreNormalizado) {
+                        $legacyQuery->whereNull('personal_id')
+                            ->whereRaw('LOWER(TRIM(solicitante)) = ?', [$nombreNormalizado]);
+                    });
+            });
+        } else {
+            $salidasQuery->whereRaw('LOWER(TRIM(solicitante)) = ?', [$nombreNormalizado]);
+        }
+
+        $salidasLegacy = $salidasQuery
+            ->where('estado', '<>', 'cancelado')
+            ->when($request->input('fecha_desde'), fn ($query, $fecha) => $query->whereDate('fecha', '>=', $fecha))
+            ->when($request->input('fecha_hasta'), fn ($query, $fecha) => $query->whereDate('fecha', '<=', $fecha))
+            ->orderByDesc('fecha')
+            ->orderByDesc('id')
+            ->get()
+            ->flatMap(function (SalidaStock $salida) use ($articuloBuscar) {
+                $items = collect((array) $salida->items)
+                    ->filter(fn ($item) => is_array($item))
+                    ->map(function (array $item) {
+                        return [
+                            'descripcion' => trim((string) ($item['descripcion'] ?? $item['articulo'] ?? $item['nombre'] ?? '')),
+                            'cantidad' => (float) ($item['cantidad'] ?? 0),
+                        ];
+                    })
+                    ->filter(fn (array $item) => $item['descripcion'] !== '')
+                    ->values();
+
+                if ($items->isEmpty()) {
+                    $items = collect([['descripcion' => 'Salida de inventario', 'cantidad' => 1]]);
+                }
+
+                return $items->map(function (array $item) use ($salida) {
+                    $estadoRaw = (string) ($salida->estado ?: 'Pendiente');
+                    $estadoNormalizado = mb_strtolower($estadoRaw);
+
+                    return (object) [
+                        'salida_id' => $salida->id,
+                        'fecha' => optional($salida->fecha)->format('d M Y'),
+                        '_timestamp' => optional($salida->fecha)->timestamp ?? 0,
+                        'articulo' => $item['descripcion'],
+                        'cantidad' => $item['cantidad'],
+                        'ot' => $salida->ot ?: '—',
+                        'estado' => ucfirst($estadoNormalizado === 'aceptado' ? 'entregado' : $estadoNormalizado),
+                        'estado_clase' => $estadoNormalizado === 'aceptado' || $estadoNormalizado === 'entregado'
+                            ? 'profile-chip profile-chip--ok'
+                            : 'profile-chip profile-chip--pending',
+                    ];
+                })->filter(function ($row) use ($articuloBuscar) {
+                    if ($articuloBuscar === '') {
+                        return true;
+                    }
+                    return stripos($row->articulo, $articuloBuscar) !== false;
+                });
+            });
+
+        $historicoSalidas = $movimientosKardex
+            ->concat($salidasLegacy)
+            ->sortByDesc('_timestamp')
+            ->take(15)
+            ->values()
+            ->all();
+
+        $activosAsignados = collect([
+            'Equipos IT' => $this->assignedAssetsQuery(new EquipoInformatico(), 'responsable', $personal, $nombreNormalizado, $proyectoActivoId)->get(),
+            'Maquinaria de planta' => $this->assignedAssetsQuery(new HerramientaPlanta(), 'responsable', $personal, $nombreNormalizado, $proyectoActivoId)->get(),
+            'Aparatos calibrables' => $this->assignedAssetsQuery(new AparatoCalibrable(), 'responsable', $personal, $nombreNormalizado, $proyectoActivoId)->get(),
+        ]);
 
         $tallas = [
             ['label' => 'Camiseta', 'value' => $personal->camiseta ?: '—', 'icon' => 'fa-tshirt'],
@@ -416,91 +454,129 @@ class PersonalController extends Controller
             ['label' => 'Bolsa F.O.D.', 'value' => $personal->bolsa_fod ?: '—', 'icon' => 'fa-bag-shopping'],
         ];
 
-        return view('personal.show', compact('personal', 'historicoSalidas', 'tallas', 'cursosCatalogo'));
+        return view('personal.show', compact('personal', 'historicoSalidas', 'tallas', 'cursosCatalogo', 'activosAsignados'));
     }
 
-    public function edit(Personal $personal)
+    private function assignedAssetsQuery($model, string $legacyColumn, Personal $personal, string $nombreNormalizado, int $proyectoActivoId)
     {
-        // --- GUARDIA DE LA MURALLA ---
+        $query = $model::query()->where('proyecto_id', $proyectoActivoId);
+        if (Schema::hasColumn($model->getTable(), 'personal_id')) {
+            return $query->where(function ($builder) use ($personal, $legacyColumn, $nombreNormalizado) {
+                $builder->where('personal_id', $personal->id)
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('personal_id')->whereRaw("LOWER(TRIM({$legacyColumn})) = ?", [$nombreNormalizado]));
+            });
+        }
+
+        return $query->whereRaw("LOWER(TRIM({$legacyColumn})) = ?", [$nombreNormalizado]);
+    }
+
+    public function edit(Request $request, Personal $personal)
+    {
         $this->authorize('personal.edit');
+        $this->authorizePersonalProyecto($personal);
+
+        $user = auth()->user();
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
+
+        $proyectos = ($user && $user->role === 'superadmin')
+            ? Proyecto::orderBy('nombre')->get()
+            : ($user?->proyectos()->orderBy('nombre')->get() ?? collect());
 
         $departamentos = Departamento::orderBy('nombre')->get();
-        
-        // CORREGIDO: Cargamos los nuevos Puestos de Trabajo
-        $puestosTrabajoCatalogo = PuestoTrabajo::where('activo', true)->orderBy('nombre')->get();
+        $puestosTrabajoCatalogo = PuestoTrabajo::where('proyecto_id', $proyectoActivoId)
+            ->where('activo', true)
+            ->orderBy('nombre')
+            ->get();
 
         return view('personal.edit', [
             'personal' => $personal,
             'isCreate' => false,
-            'proyectos' => Proyecto::orderBy('nombre')->get(),
+            'proyectoActivoId' => $proyectoActivoId,
+            'proyectos' => $proyectos,
             'departamentos' => $departamentos,
-            'puestosTrabajoCatalogo' => $puestosTrabajoCatalogo, // Pasamos la variable correcta
+            'puestosTrabajoCatalogo' => $puestosTrabajoCatalogo,
         ]);
     }
 
     public function update(Request $request, Personal $personal)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.edit');
+        $this->authorizePersonalProyecto($personal);
 
         $validated = $this->validatePersonal($request, $personal->id);
 
-        // --- DETECCIÓN Y AUTO-CÁLCULO DE REVISIÓN MÉDICA ---
         if (!empty($validated['ultima_revision_medica']) && !empty($validated['puesto_trabajo_id'])) {
-            $puestoTrabajo = \App\Models\PuestoTrabajo::find($validated['puesto_trabajo_id']);
+            $puestoTrabajo = PuestoTrabajo::find($validated['puesto_trabajo_id']);
             $meses = $puestoTrabajo ? ($puestoTrabajo->periodicidad_meses ?? 12) : 12;
-            
-            // Fecha teórica según la periodicidad del puesto
+
             $fechaCalculada = \Carbon\Carbon::parse($validated['ultima_revision_medica'])
                 ->addMonths($meses)
                 ->format('Y-m-d');
 
-            // Si el usuario especificó una fecha distinta a la calculada, se marca como manual
-            if (!empty($validated['proxima_revision_medica']) && $validated['proxima_revision_medica'] !== $fechaCalculada) {
+            $puestoCambio = (int) ($validated['puesto_trabajo_id'] ?? 0) !== (int) ($personal->puesto_trabajo_id ?? 0);
+            $ultimaCambio = (string) ($validated['ultima_revision_medica'] ?? '') !== (string) optional($personal->ultima_revision_medica)->format('Y-m-d');
+            $proximaCambio = (string) ($validated['proxima_revision_medica'] ?? '') !== (string) optional($personal->proxima_revision_medica)->format('Y-m-d');
+
+            if ($proximaCambio && !empty($validated['proxima_revision_medica']) && $validated['proxima_revision_medica'] !== $fechaCalculada) {
                 $validated['revision_medica_manual'] = true;
-            } else {
+            } elseif ($puestoCambio || $ultimaCambio || !$personal->revision_medica_manual) {
                 $validated['proxima_revision_medica'] = $fechaCalculada;
                 $validated['revision_medica_manual'] = false;
             }
         }
 
-        // --- FILTRO SANITIZADOR DE DATOS SENSIBLES ---
         if (!auth()->user()->can('personal.medico')) {
             unset($validated['ultima_revision_medica'], $validated['proxima_revision_medica'], $validated['ultima_graduacion'], $validated['proxima_graduacion'], $validated['reconocido_en'], $validated['graduado_en']);
         }
         if (!auth()->user()->can('personal.tallas')) {
-            unset($validated['camiseta'], $validated['chaqueta'], $validated['sudadera'], $validated['pantalon'], $validated['calzado'], $validated['casco'], $validated['gafas'], $validated['guantes'], $validated['bolsa_fod'], $validated['sin_tallas']); // <-- AÑADIR A ESTE ARRAY
+            unset($validated['camiseta'], $validated['chaqueta'], $validated['sudadera'], $validated['pantalon'], $validated['calzado'], $validated['casco'], $validated['gafas'], $validated['guantes'], $validated['bolsa_fod'], $validated['sin_tallas']);
         }
 
         $proyectoIds = $validated['proyecto_ids'] ?? null;
         unset($validated['proyecto_ids']);
 
-        // Comprobamos si la petición trae al menos un departamento seleccionado
-        if ($request->has('departamento')) {
-            $validated['departamento'] = is_array($request->input('departamento')) 
-                ? implode(',', $request->input('departamento')) 
-                : $request->input('departamento');
-        } else {
-            // Si no trae nada, significa que el usuario ha deseleccionado todo, forzamos el nulo
-            $validated['departamento'] = null;
+        // Candado obligatorio: no se permite dejar a un trabajador sin ninguna sede asignada
+        if (is_array($proyectoIds)) {
+            $user = auth()->user();
+            $proyectoIdsLimpios = array_values(array_filter(array_map('intval', $proyectoIds)));
+
+            if ($user && $user->role !== 'superadmin') {
+                $misProyectosIds = $user->proyectos->pluck('id')->map(fn ($id) => (int) $id)->all();
+                // Conservamos las sedes del trabajador de otras delegaciones que el usuario actual no gestiona
+                $sedesOtrasDelegaciones = $personal->proyectos()
+                    ->whereNotIn('proyectos.id', $misProyectosIds)
+                    ->pluck('proyectos.id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
+                $proyectoIdsLimpios = array_values(array_unique(array_merge(
+                    $sedesOtrasDelegaciones,
+                    array_intersect($proyectoIdsLimpios, $misProyectosIds)
+                )));
+            }
+
+            if (empty($proyectoIdsLimpios)) {
+                return back()
+                    ->withErrors(['proyecto_ids' => 'El trabajador debe permanecer asignado al menos a una sede o proyecto. Selecciona primero la nueva sede antes de quitar la anterior.'])
+                    ->withInput();
+            }
+
+            $personal->proyectos()->sync($proyectoIdsLimpios);
         }
+
+        $departamentos = array_values(array_filter((array) $request->input('departamento', [])));
+        $validated['departamento'] = $departamentos ?: null;
 
         if ($request->has('activo')) {
             $validated['activo'] = $request->boolean('activo');
         } else {
-            unset($validated['activo']); 
+            unset($validated['activo']);
         }
-        
-        // Asignar sin_tallas respetando el filtro
+
         if (isset($validated['sin_tallas'])) {
             $validated['sin_tallas'] = $request->boolean('sin_tallas', false);
         }
 
         $personal->update($validated);
-
-        if (is_array($proyectoIds)) {
-            $personal->proyectos()->sync($proyectoIds);
-        }
 
         $this->aplicarMacroDeCursos($personal);
 
@@ -509,8 +585,27 @@ class PersonalController extends Controller
 
     public function destroy(Personal $personal)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.delete');
+        $this->authorizePersonalProyecto($personal);
+
+        $tieneActivosAsignados = EquipoInformatico::where('personal_id', $personal->id)->where('estado', 'asignado')->exists()
+            || HerramientaPlanta::where('personal_id', $personal->id)->where('estado', 'asignado')->exists()
+            || AparatoCalibrable::where('personal_id', $personal->id)->where('estado', 'asignado')->exists();
+
+        if ($tieneActivosAsignados) {
+            return back()->with('error', 'No se puede eliminar al trabajador porque tiene equipos o herramientas asignados. Devuélvelos primero o dalo de baja.');
+        }
+
+        foreach (array_filter([$personal->documento_riesgos, $personal->documento_epi]) as $docPath) {
+            Storage::disk('public')->delete($docPath);
+        }
+
+        foreach ($personal->historialPrl as $hist) {
+            if (!empty($hist->archivo_path)) {
+                Storage::disk('public')->delete($hist->archivo_path);
+            }
+            $hist->delete();
+        }
 
         $personal->delete();
 
@@ -519,47 +614,114 @@ class PersonalController extends Controller
 
     public function toggleStatus(Personal $personal)
     {
-        $this->authorize('personal.edit'); // Requiere permiso de edición
-        
+        $this->authorize('personal.edit');
+        $this->authorizePersonalProyecto($personal);
+
         $estabaInactivo = !$personal->activo;
-        $personal->activo = !$personal->activo; // Invierte el estado
-        
-        // LÓGICA DE REACTIVACIÓN: Si lo estamos dando de alta y antes estaba de baja
+        $personal->activo = !$personal->activo;
+
         if ($personal->activo && $estabaInactivo) {
             $personal->fecha_reactivacion = now();
-            $personal->prl_revisado = false; // Vuelve a requerir atención de PRL
+            $personal->prl_revisado = false;
         }
-        
+
         $personal->save();
-        
+
         $mensaje = $personal->activo ? 'Trabajador dado de ALTA correctamente.' : 'Trabajador dado de BAJA correctamente.';
         return redirect()->back()->with('success', $mensaje);
     }
-    
+
+    public function uploadDocumentosPrl(Request $request, Personal $personal)
+    {
+        $this->authorize('personal.edit');
+        $this->authorizePersonalProyecto($personal);
+
+        $request->validate([
+            'tipo_documento' => 'required|in:riesgos,epi',
+            'archivo' => 'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ]);
+
+        $tipo = $request->input('tipo_documento');
+        $columnaBaseDatos = $tipo === 'riesgos' ? 'documento_riesgos' : 'documento_epi';
+
+        $path = $request->file('archivo')->store('prl', 'public');
+
+        $personal->update([
+            $columnaBaseDatos => $path,
+        ]);
+
+        $personal->historialPrl()->create([
+            'tipo' => $tipo,
+            'archivo_path' => $path,
+        ]);
+
+        return response()->json(['success' => true]);
+    }
+
+    public function destroyDocumentosPrl(Personal $personal, $tipo)
+    {
+        $this->authorize('personal.edit');
+        $this->authorizePersonalProyecto($personal);
+
+        if (!in_array($tipo, ['riesgos', 'epi'], true)) {
+            return redirect()->back()->with('error', 'Tipo de documento no válido.');
+        }
+
+        $columnaBaseDatos = $tipo === 'riesgos' ? 'documento_riesgos' : 'documento_epi';
+
+        if ($personal->{$columnaBaseDatos}) {
+            Storage::disk('public')->delete($personal->{$columnaBaseDatos});
+        }
+
+        $personal->update([$columnaBaseDatos => null]);
+
+        $nombreDoc = $tipo === 'riesgos' ? 'Riesgos' : 'EPIs';
+        return redirect()->back()->with('success', "Documento de {$nombreDoc} eliminado correctamente.");
+    }
+
+    public function destroyHistorialPrl(Personal $personal, \App\Models\HistorialPrl $historial)
+    {
+        $this->authorize('personal.edit');
+        $this->authorizePersonalProyecto($personal);
+
+        if ($historial->personal_id !== $personal->id) {
+            abort(403, 'Acción no permitida.');
+        }
+
+        $esDocumentoActivo = ($personal->documento_riesgos === $historial->archivo_path || $personal->documento_epi === $historial->archivo_path);
+
+        if (!$esDocumentoActivo && !empty($historial->archivo_path)) {
+            Storage::disk('public')->delete($historial->archivo_path);
+        }
+
+        $historial->delete();
+
+        return redirect()->back()->with('success', 'Registro histórico eliminado de forma segura.');
+    }
+
     public function tallas(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.tallas');
 
         $query = (string) $request->input('q', '');
         $estado = (string) $request->input('estado', 'todos');
-        $departamentoFiltro = (string) $request->input('departamento', 'todos'); 
-        $export = $request->input('export'); 
-        
-        // 1. Capturamos el valor del checkbox (falso por defecto)
+        $departamentoFiltro = (string) $request->input('departamento', 'todos');
+        $export = $request->input('export');
+
         $incluirInactivos = $request->boolean('incluir_inactivos', false);
 
-        $columns = ['camiseta', 'chaqueta', 'sudadera', 'pantalon', 'calzado', 'guantes', 'casco', 'gafas' , 'bolsa_fod'];
+        $columns = ['camiseta', 'chaqueta', 'sudadera', 'pantalon', 'calzado', 'guantes', 'casco', 'gafas', 'bolsa_fod'];
         $departamentosCatalogo = Departamento::orderBy('nombre')->get();
-        
+
         $user = auth()->user();
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $personals = Personal::query()
-            // 2. Filtramos para mostrar SOLO a los activos, a menos que el checkbox esté marcado
+            ->whereHas('proyectos', fn ($subQ) => $subQ->where('proyectos.id', $proyectoActivoId))
             ->when(!$incluirInactivos, function ($q) {
                 $q->where('activo', true);
-        })
-        ->when($user && $user->role !== 'superadmin', function ($q) use ($user) {
+            })
+            ->when($user && $user->role !== 'superadmin', function ($q) use ($user) {
                 $misProyectosIds = $user->proyectos->pluck('id')->toArray();
                 $q->whereHas('proyectos', function ($subQ) use ($misProyectosIds) {
                     $subQ->whereIn('proyectos.id', $misProyectosIds);
@@ -576,40 +738,75 @@ class PersonalController extends Controller
             })
             ->when($estado === 'falta_epi', function ($q) use ($columns) {
                 $q->where('sin_tallas', false)
-                ->where(function ($subQ) use ($columns) {
-                    foreach ($columns as $col) {
-                        $subQ->orWhereNull($col)->orWhere($col, '');
-                    }
-                });
+                    ->where(function ($subQ) use ($columns) {
+                        foreach ($columns as $col) {
+                            $subQ->orWhereNull($col)->orWhere($col, '');
+                        }
+                    });
             })
             ->when($estado === 'sin_departamento', function ($q) {
-                $q->whereNull('departamento')
-                ->orWhere('departamento', '')
-                ->orWhere('departamento', '[]');
+                $q->where(function ($subQ) {
+                    $subQ->whereNull('departamento')
+                        ->orWhere('departamento', '')
+                        ->orWhere('departamento', '[]');
+                });
             })
             ->when($estado === 'sin_oficina', function ($q) {
                 $q->where('sin_tallas', false);
             })
             ->when($departamentoFiltro !== 'todos', function ($q) use ($departamentoFiltro) {
-                $q->where('departamento', 'like', "%{$departamentoFiltro}%");
+                $q->where(function ($subQ) use ($departamentoFiltro) {
+                    $subQ->whereJsonContains('departamento', $departamentoFiltro)
+                        ->orWhere('departamento', $departamentoFiltro);
+                });
             })
             ->orderBy('name')
             ->get();
 
+        // Calcular resumen agregado de tallas (excluyendo personal sin_tallas)
+        $personalQueNecesitaTalla = $personals->where('sin_tallas', false);
+        $resumenTallas = [];
+        foreach ($columns as $col) {
+            $values = $personalQueNecesitaTalla->pluck($col)
+                ->filter(fn ($v) => $v !== null && trim((string) $v) !== '');
+            $resumenTallas[$col] = [
+                'label' => $col === 'bolsa_fod' ? 'Bolsa F.O.D.' : ucfirst($col),
+                'counts' => $values->countBy()->sortKeys(),
+                'missing' => $personalQueNecesitaTalla->count() - $values->count(),
+            ];
+        }
+
+        $proyectoActivo = Proyecto::find($proyectoActivoId);
+
         if ($export === 'csv') {
-            // Protección adicional para exportación
             $this->authorize('personal.export');
 
-            return response()->streamDownload(function () use ($personals, $columns) {
+            return response()->streamDownload(function () use ($personals, $columns, $resumenTallas, $proyectoActivo) {
                 $handle = fopen('php://output', 'w');
-                
                 fwrite($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-                
-                $headers = ['ID RRHH', 'Nombre', 'Apellido', 'Departamento'];
-                foreach ($columns as $col) {
-                    $headers[] = ucfirst($col);
+
+                // BLOQUE 1: RESUMEN AGREGADO POR PRENDA Y TALLA
+                fputcsv($handle, ['RESUMEN AGREGADO DE TALLAS', $proyectoActivo ? strtoupper($proyectoActivo->nombre) : 'GENERAL', date('d/m/Y H:i')], ';');
+                fputcsv($handle, ['Prenda / EPI', 'Talla', 'Cantidad (Trabajadores)'], ';');
+
+                foreach ($resumenTallas as $info) {
+                    foreach ($info['counts'] as $talla => $cantidad) {
+                        fputcsv($handle, [$info['label'], $talla, $cantidad], ';');
+                    }
+                    if ($info['missing'] > 0) {
+                        fputcsv($handle, [$info['label'], 'SIN ASIGNAR (Faltan)', $info['missing']], ';');
+                    }
                 }
-                fputcsv($handle, $headers, ';'); 
+
+                fputcsv($handle, [], ';');
+
+                // BLOQUE 2: LISTADO DETALLADO POR TRABAJADOR
+                fputcsv($handle, ['LISTADO DETALLADO POR TRABAJADOR'], ';');
+                $headers = ['ID RRHH', 'Nombre', 'Apellido', 'Departamento', 'Estado'];
+                foreach ($columns as $col) {
+                    $headers[] = $col === 'bolsa_fod' ? 'Bolsa F.O.D.' : ucfirst($col);
+                }
+                fputcsv($handle, $headers, ';');
 
                 foreach ($personals as $p) {
                     $deptos = is_string($p->departamento) ? json_decode($p->departamento, true) ?? explode(',', $p->departamento) : (array) $p->departamento;
@@ -619,7 +816,8 @@ class PersonalController extends Controller
                         $p->id_rrhh ?: '—',
                         $p->name,
                         $p->apellido,
-                        $deptosStr
+                        $deptosStr,
+                        $p->activo ? 'Activo' : 'De Baja',
                     ];
 
                     foreach ($columns as $c) {
@@ -634,7 +832,36 @@ class PersonalController extends Controller
                 }
 
                 fclose($handle);
-            }, 'listado_tallas_epis.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+            }, 'listado_tallas_epis_' . date('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }
+
+        if ($export === 'pdf') {
+            $this->authorize('personal.export');
+
+            $fileName = 'resumen_tallas_epis_' . date('Y-m-d') . '.pdf';
+            $pdfContent = null;
+
+            if (class_exists(\Barryvdh\DomPDF\Facade\Pdf::class)) {
+                $pdfContent = \Barryvdh\DomPDF\Facade\Pdf::loadView('personal.pdf-tallas', compact(
+                    'personals',
+                    'columns',
+                    'resumenTallas',
+                    'proyectoActivo'
+                ))->setPaper('a4', 'landscape')->output();
+            } elseif (class_exists(\Dompdf\Dompdf::class)) {
+                $html = view('personal.pdf-tallas', compact('personals', 'columns', 'resumenTallas', 'proyectoActivo'))->render();
+                $dompdf = new \Dompdf\Dompdf();
+                $dompdf->setPaper('A4', 'landscape');
+                $dompdf->loadHtml($html);
+                $dompdf->render();
+                $pdfContent = $dompdf->output();
+            }
+
+            if ($pdfContent !== null) {
+                return $this->respondWithPdfBlob($pdfContent, $fileName);
+            }
+
+            return view('personal.pdf-tallas', compact('personals', 'columns', 'resumenTallas', 'proyectoActivo'));
         }
 
         return view('personal.tallas', [
@@ -645,6 +872,45 @@ class PersonalController extends Controller
             'departamentosCatalogo' => $departamentosCatalogo,
             'columns' => $columns,
             'incluirInactivos' => $incluirInactivos,
+            'resumenTallas' => $resumenTallas,
+        ]);
+    }
+
+    /**
+     * Sirve el PDF mediante visor Blob en navegador (evita errores de red/corte en PHP built-in server).
+     */
+    private function respondWithPdfBlob(string $pdfContent, string $fileName)
+    {
+        $payloadJson = json_encode([
+            'mime' => 'application/pdf',
+            'filename' => $fileName,
+            'base64' => base64_encode($pdfContent),
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
+
+        $html = '<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>' . e($fileName) . '</title>
+<style>html,body{height:100%;margin:0;background:#202124}embed{display:block;width:100%;height:100%;border:0}</style>
+</head>
+<body><div id="visor" style="height:100%"></div>
+<script>
+(function () {
+    const data = ' . $payloadJson . ';
+    const binary = atob(data.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: data.mime }));
+    const visor = document.getElementById("visor");
+    visor.innerHTML = "<embed type=\"application/pdf\">";
+    visor.firstElementChild.src = blobUrl;
+    window.addEventListener("unload", function () { URL.revokeObjectURL(blobUrl); });
+}());
+</script>
+</body></html>';
+
+        return response($html, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
         ]);
     }
 
@@ -661,13 +927,11 @@ class PersonalController extends Controller
             ],
             'departamento'   => 'nullable|array',
             'departamento.*' => 'string|max:255',
-            
-            // El puesto antiguo (puedes dejarlo si aún lo usas para otra cosa)
-            'puesto' => 'nullable|string|max:255', 
-            
-            // 👇 AÑADE ESTA LÍNEA AQUÍ PARA EL NUEVO PUESTO 👇
-            'puesto_trabajo_id' => 'nullable|exists:puestos_trabajo,id',
-
+            'puesto' => 'nullable|string|max:255',
+            'puesto_trabajo_id' => [
+                'nullable',
+                Rule::exists('puestos_trabajo', 'id')->where(fn ($q) => $q->where('proyecto_id', $this->resolveActiveProyectoId($request))),
+            ],
             'tipo_personal' => 'nullable|in:indefinido,temporal',
             'camiseta' => 'nullable|string|max:20',
             'chaqueta' => 'nullable|string|max:20',
@@ -687,28 +951,28 @@ class PersonalController extends Controller
             'proxima_graduacion' => 'nullable|date',
             'reconocido_en' => 'nullable|string|max:255',
             'graduado_en' => 'nullable|string|max:255',
-            'proyecto_ids' => 'nullable|array',
+            'proyecto_ids' => 'sometimes|required|array|min:1',
             'proyecto_ids.*' => 'exists:proyectos,id',
             'sin_tallas' => 'boolean',
             'activo' => 'boolean',
             'id_rrhh' => [
                 'nullable',
                 'string',
-                'max:10', 
+                'max:10',
                 Rule::unique('personal', 'id_rrhh')->ignore($ignoreId),
             ],
         ];
 
-        return $request->validate($rules);
+        $messages = [
+            'proyecto_ids.required' => 'El trabajador debe estar asignado al menos a una sede o proyecto.',
+            'proyecto_ids.min' => 'El trabajador debe estar asignado al menos a una sede o proyecto.',
+        ];
+
+        return $request->validate($rules, $messages);
     }
 
-    /**
-     * Asignar un curso masivamente a varios trabajadores
-     */
-    public function assignBulkCourses(\Illuminate\Http\Request $request)
+    public function assignBulkCourses(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
-        // Exigimos permiso de edición de cursos para inyectar formación
         $this->authorize('cursos.edit');
 
         $validated = $request->validate([
@@ -720,6 +984,15 @@ class PersonalController extends Controller
             'descripcion_aptitud' => 'nullable|string',
         ]);
 
+        $user = auth()->user();
+        if ($user && $user->role !== 'superadmin') {
+            $misProyectosIds = $user->proyectos->pluck('id')->all();
+            $cursoPertenece = Curso::where('id', $validated['curso_id'])
+                ->whereHas('proyectos', fn ($q) => $q->whereIn('proyectos.id', $misProyectosIds))
+                ->exists();
+            abort_unless($cursoPertenece, 403, 'No tienes acceso a un curso de otra sede.');
+        }
+
         try {
             $pivotData = [
                 'fecha_realizacion' => $validated['fecha_realizacion'],
@@ -727,32 +1000,31 @@ class PersonalController extends Controller
                 'descripcion_aptitud' => $validated['descripcion_aptitud'],
             ];
 
-            $personals = \App\Models\Personal::whereIn('id', $validated['personal_ids'])->get();
+            $personals = Personal::whereIn('id', $validated['personal_ids'])
+                ->when($user && $user->role !== 'superadmin', function ($q) use ($user) {
+                    $q->whereHas('proyectos', fn ($pq) => $pq->whereIn('proyectos.id', $user->proyectos->pluck('id')));
+                })
+                ->get();
 
             foreach ($personals as $personal) {
                 $personal->cursos()->syncWithoutDetaching([
-                    $validated['curso_id'] => $pivotData
+                    $validated['curso_id'] => $pivotData,
                 ]);
             }
 
-            session()->flash('success', 'El curso ha sido asignado correctamente a ' . count($validated['personal_ids']) . ' trabajadores.');
+            session()->flash('success', 'El curso ha sido asignado correctamente a ' . $personals->count() . ' trabajadores.');
 
             return response()->json(['success' => true]);
-
         } catch (\Exception $e) {
             return response()->json([
-                'success' => false, 
-                'message' => 'Hubo un error al procesar la asignación masiva en el servidor: ' . $e->getMessage()
+                'success' => false,
+                'message' => 'Hubo un error al procesar la asignación masiva en el servidor: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    /**
-     * Exportar a CSV los trabajadores seleccionados
-     */
-    public function exportBulk(\Illuminate\Http\Request $request)
+    public function exportBulk(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.export');
 
         $validated = $request->validate([
@@ -760,16 +1032,21 @@ class PersonalController extends Controller
             'personal_ids.*' => 'exists:personal,id',
         ]);
 
-        $rows = \App\Models\Personal::with('proyectos')
-                    ->whereIn('id', $validated['personal_ids'])
-                    ->orderBy('name')
-                    ->get();
+        $user = auth()->user();
+
+        $rows = Personal::with('proyectos')
+            ->whereIn('id', $validated['personal_ids'])
+            ->when($user && $user->role !== 'superadmin', function ($q) use ($user) {
+                $q->whereHas('proyectos', fn ($pq) => $pq->whereIn('proyectos.id', $user->proyectos->pluck('id')));
+            })
+            ->orderBy('name')
+            ->get();
 
         return response()->streamDownload(function () use ($rows) {
             $handle = fopen('php://output', 'w');
-            
+
             fwrite($handle, chr(0xEF) . chr(0xBB) . chr(0xBF));
-            
+
             fputcsv($handle, ['ID RRHH', 'Nombre', 'Apellido', 'DNI/NIE', 'Telefono', 'Departamento', 'Puesto', 'Estado', 'Proyectos'], ';');
 
             foreach ($rows as $row) {
@@ -785,6 +1062,7 @@ class PersonalController extends Controller
                     $deptosStr,
                     $row->puesto ?: '—',
                     $row->activo ? 'Activo' : 'Inactivo',
+                    $row->proyectos->pluck('nombre')->join(' | '),
                 ], ';');
             }
 
@@ -794,12 +1072,8 @@ class PersonalController extends Controller
         ]);
     }
 
-    /**
-     * Actualizar departamento masivamente
-     */
-    public function updateBulkDepartamento(\Illuminate\Http\Request $request)
+    public function updateBulkDepartamento(Request $request)
     {
-        // --- GUARDIA DE LA MURALLA ---
         $this->authorize('personal.bulk');
 
         $validated = $request->validate([
@@ -809,50 +1083,40 @@ class PersonalController extends Controller
             'departamento.*' => 'string|max:255',
         ]);
 
+        $user = auth()->user();
+
         try {
-            $personals = \App\Models\Personal::whereIn('id', $validated['personal_ids'])->get();
+            $personals = Personal::whereIn('id', $validated['personal_ids'])
+                ->when($user && $user->role !== 'superadmin', function ($q) use ($user) {
+                    $q->whereHas('proyectos', fn ($pq) => $pq->whereIn('proyectos.id', $user->proyectos->pluck('id')));
+                })
+                ->get();
+
+            $departamentos = array_values(array_filter((array) ($validated['departamento'] ?? [])));
+            $departamentosNormalizados = $departamentos ?: null;
 
             foreach ($personals as $personal) {
-                $personal->departamento = $validated['departamento'] ?? null;
+                $personal->departamento = $departamentosNormalizados;
                 $personal->save();
             }
 
-            session()->flash('success', 'Departamento actualizado correctamente a ' . count($validated['personal_ids']) . ' trabajadores.');
+            session()->flash('success', 'Departamento actualizado correctamente a ' . $personals->count() . ' trabajadores.');
 
             return response()->json(['success' => true]);
-
         } catch (\Exception $e) {
             return response()->json([
-                'success' => false, 
-                'message' => 'Hubo un error al actualizar los departamentos: ' . $e->getMessage()
+                'success' => false,
+                'message' => 'Hubo un error al actualizar los departamentos: ' . $e->getMessage(),
             ], 500);
         }
     }
 
-    /**
-     * Motor de automatización: Inyecta los cursos requeridos según el departamento (Puesto) del trabajador.
-     * Engancha la tabla `departamentos` (o el nombre) con la matriz de formación `puestos`.
-     */
     private function aplicarMacroDeCursos(Personal $personal)
     {
-        $deptosActuales = is_string($personal->departamento) 
-            ? json_decode($personal->departamento, true) ?? explode(',', $personal->departamento) 
-            : (array) $personal->departamento;
-            
-        if (empty($deptosActuales)) {
-            return; 
-        }
-
-        $nombresNormalizados = array_map(function($d) { return mb_strtoupper(trim($d)); }, $deptosActuales);
-        
-        $puestos = \App\Models\Puesto::with('cursos')
-            ->whereIn('nombre', $nombresNormalizados)
-            ->where('activo', true)
-            ->get();
+        $puestosActivos = $personal->puestos()->where('puestos.activo', true)->with('cursos')->get();
 
         $cursosObligatoriosIds = [];
-
-        foreach ($puestos as $puesto) {
+        foreach ($puestosActivos as $puesto) {
             foreach ($puesto->cursos as $curso) {
                 $cursosObligatoriosIds[] = $curso->id;
             }
@@ -868,23 +1132,20 @@ class PersonalController extends Controller
                 $syncData[$cursoId] = [
                     'apto' => false,
                     'fecha_realizacion' => null,
-                    'descripcion_aptitud' => 'Asignado automáticamente por matriz formativa.'
+                    'descripcion_aptitud' => 'Asignado automáticamente por matriz formativa.',
                 ];
             }
             $personal->cursos()->attach($syncData);
         }
     }
 
-    /**
-     * Marcar el perfil formativo de un trabajador como revisado por PRL.
-     */
     public function marcarRevisadoPrl(Personal $personal)
     {
-        // Exigimos permiso de edición de cursos (PRL)
         $this->authorize('cursos.edit');
+        $this->authorizePersonalProyecto($personal);
 
         $personal->update([
-            'prl_revisado' => true
+            'prl_revisado' => true,
         ]);
 
         return redirect()->back()->with('success', 'Revisión confirmada. El trabajador ya no aparecerá como pendiente.');
@@ -892,12 +1153,27 @@ class PersonalController extends Controller
 
     public function puestos()
     {
-        // --- GUARDIA DE LA MURALLA ---
-        $this->authorize('personal.edit'); 
+        $this->authorize('personal.edit');
 
-        // Listamos los puestos específicos para el módulo de personal/médico
-        $puestos = \App\Models\Puesto::orderBy('nombre')->get();
+        $proyectoId = $this->resolveActiveProyectoId(request());
+        $puestos = Puesto::where('proyecto_id', $proyectoId)
+            ->orderBy('nombre')
+            ->get();
 
         return view('personal.puestos', compact('puestos'));
+    }
+
+    private function authorizePersonalProyecto(Personal $personal): void
+    {
+        $user = auth()->user();
+        if ($user?->role === 'superadmin') {
+            return;
+        }
+
+        $misProyectos = $user?->proyectos->pluck('id')->all() ?? [];
+        $personalProyectos = $personal->proyectos()->pluck('proyectos.id')->all();
+        if ($misProyectos === [] || $personalProyectos === [] || empty(array_intersect($misProyectos, $personalProyectos))) {
+            abort(403);
+        }
     }
 }

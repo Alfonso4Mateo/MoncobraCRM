@@ -5,6 +5,8 @@ use App\Http\Controllers\ClaseController;
 use App\Http\Controllers\HistoricoController;
 use App\Http\Controllers\InventarioAccionController;
 use App\Http\Controllers\InventarioController;
+use App\Http\Controllers\InventarioInformeController;
+use App\Http\Controllers\InventarioMovimientoController;
 use App\Http\Controllers\PersonalController;
 use App\Http\Controllers\PuestoTrabajoController; 
 use App\Http\Controllers\UserController;
@@ -17,11 +19,11 @@ use App\Http\Controllers\QrController;
 // ==========================================
 Route::get('inventario/acciones', [InventarioAccionController::class, 'index'])
     ->name('inventario.acciones.index')
-    ->middleware('permission:inventario.manage');
+    ->middleware('permission:inventario.view');
 Route::get('inventario/acciones/{tipo}/{id}', [InventarioAccionController::class, 'show'])
     ->where('tipo', 'salida|entrada|traslado')
     ->name('inventario.acciones.show')
-    ->middleware('permission:inventario.manage');
+    ->middleware('permission:inventario.view');
 Route::post('inventario/acciones/{tipo}/{id}/cancelar', [InventarioAccionController::class, 'cancel'])
     ->where('tipo', 'salida|entrada|traslado')
     ->name('inventario.acciones.cancel')
@@ -37,13 +39,34 @@ Route::post('inventario/salidas', [InventarioController::class, 'storeSalida'])
     ->middleware('permission:inventario.manage');
 Route::get('inventario/salidas/{salida}/documento', [InventarioController::class, 'showSalidaDocumento'])
     ->name('inventario.salida.documento')
-    ->middleware('permission:inventario.manage');
+    ->middleware('permission:inventario.view');
 Route::get('inventario/traslados/nuevo', [InventarioController::class, 'createTraslado'])
     ->name('inventario.traslado.create')
     ->middleware('permission:inventario.manage');
 Route::post('inventario/traslados', [InventarioController::class, 'storeTraslado'])
     ->name('inventario.traslado.store')
     ->middleware('permission:inventario.manage');
+Route::post('inventario/kardex/entradas', [InventarioMovimientoController::class, 'storeEntrada'])
+    ->name('inventario.kardex.entrada.store')
+    ->middleware('permission:inventario.manage');
+Route::post('inventario/kardex/salidas', [InventarioMovimientoController::class, 'storeSalida'])
+    ->name('inventario.kardex.salida.store')
+    ->middleware('permission:inventario.manage');
+Route::post('inventario/kardex/traslados', [InventarioMovimientoController::class, 'storeTraslado'])
+    ->name('inventario.kardex.traslado.store')
+    ->middleware('permission:inventario.manage');
+Route::post('inventario/kardex/{movimiento}/revertir', [InventarioMovimientoController::class, 'revertir'])
+    ->name('inventario.kardex.revertir')
+    ->middleware('permission:inventario.manage');
+Route::get('inventario/informes', [InventarioInformeController::class, 'index'])
+    ->name('inventario.informes.index')
+    ->middleware('permission:inventario.view');
+Route::post('inventario/informes/exportar', [InventarioInformeController::class, 'exportar'])
+    ->name('inventario.informes.exportar')
+    ->middleware('permission:inventario.view');
+Route::get('inventario/informes/{id}/descargar', [InventarioInformeController::class, 'descargarHistorico'])
+    ->name('inventario.informes.descargar')
+    ->middleware('permission:inventario.view');
 Route::get('inventario/nuevo-item', [InventarioController::class, 'createItem'])
     ->name('inventario.item.create')
     ->middleware('permission:inventario.manage');
@@ -62,6 +85,18 @@ Route::get('almacenes/nuevo', [AlmacenController::class, 'create'])
     ->middleware('permission:inventario.manage');
 Route::post('almacenes', [AlmacenController::class, 'store'])
     ->name('almacenes.store')
+    ->middleware('permission:inventario.manage');
+Route::get('almacenes', [AlmacenController::class, 'index'])
+    ->name('almacenes.index')
+    ->middleware('permission:inventario.view');
+Route::get('almacenes/{almacen}/editar', [AlmacenController::class, 'edit'])
+    ->name('almacenes.edit')
+    ->middleware('permission:inventario.manage');
+Route::put('almacenes/{almacen}', [AlmacenController::class, 'update'])
+    ->name('almacenes.update')
+    ->middleware('permission:inventario.manage');
+Route::delete('almacenes/{almacen}', [AlmacenController::class, 'destroy'])
+    ->name('almacenes.destroy')
     ->middleware('permission:inventario.manage');
 Route::resource('clases', ClaseController::class);
 
@@ -128,7 +163,7 @@ Route::get('personal/tallas', [PersonalController::class, 'tallas'])
 
 Route::get('personal/puestos', [PersonalController::class, 'puestos'])
     ->name('personal.puestos.info')
-    ->middleware('permission:personal.view');
+    ->middleware('permission:personal.edit');
 
 Route::post('/personal/cursos/bulk', [PersonalController::class, 'assignBulkCourses'])
     ->name('personal.cursos.bulk')
@@ -140,7 +175,7 @@ Route::post('/personal/export/bulk', [PersonalController::class, 'exportBulk'])
 
 Route::post('/personal/departamento/bulk', [PersonalController::class, 'updateBulkDepartamento'])
     ->name('personal.departamento.bulk')
-    ->middleware('permission:personal.edit');
+    ->middleware('permission:personal.bulk');
 
 Route::post('/personal/{personal}/prl-revisado', [PersonalController::class, 'marcarRevisadoPrl'])
     ->name('personal.prl.revisado')
@@ -168,7 +203,16 @@ Route::put('personal/{personal}', [PersonalController::class, 'update'])
 
 Route::delete('personal/{personal}', [PersonalController::class, 'destroy'])
     ->name('personal.destroy')
-    ->middleware('permission:personal.destroy');
+    ->middleware('permission:personal.delete');
+Route::post('/personal/{personal}/entregas-epi', [PersonalController::class, 'uploadDocumentosPrl'])
+    ->name('personal.entregas_epi.store')
+    ->middleware('permission:personal.edit');
+Route::delete('/personal/{personal}/entregas-epi/{tipo}', [PersonalController::class, 'destroyDocumentosPrl'])
+    ->name('personal.entregas_epi.destroy')
+    ->middleware('permission:personal.edit');
+Route::delete('/personal/{personal}/historial-prl/{historial}', [PersonalController::class, 'destroyHistorialPrl'])
+    ->name('personal.historial_prl.destroy')
+    ->middleware('permission:personal.edit');
 
 
 // ==========================================
@@ -181,22 +225,6 @@ Route::post('/departamentos', [DepartamentoController::class, 'store'])
 Route::delete('/departamentos/{nombre}', [DepartamentoController::class, 'destroy'])
     ->name('departamentos.destroy')
     ->middleware('permission:personal.edit');
-
-Route::post('personal/{personal}/puestos', [App\Http\Controllers\CursoController::class, 'syncPuestos'])
-    ->name('personal.puestos.sync')
-    ->middleware('permission:cursos.edit'); 
-
-Route::post('personal/{personal}/puestos/add', [App\Http\Controllers\CursoController::class, 'addPuesto'])
-    ->name('personal.puestos.add')
-    ->middleware('permission:cursos.edit'); 
-
-Route::delete('personal/{personal}/puestos/{puesto}', [App\Http\Controllers\CursoController::class, 'removePuesto'])
-    ->name('personal.puestos.remove')
-    ->middleware('permission:cursos.edit'); 
-
-Route::get('puestos/{puesto}/auditoria', [App\Http\Controllers\PuestoController::class, 'auditoria'])
-    ->name('puestos.auditoria')
-    ->middleware('permission:cursos.view');
 
 // ==========================================
 // 8. GESTOR DE CÓDIGOS QR 

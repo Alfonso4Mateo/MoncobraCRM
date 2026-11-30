@@ -28,7 +28,7 @@ class PermissionSeeder extends Seeder
             'albaranes.view', 'albaranes.manage', 'albaranes.download', 'albaranes.delete',
             
             // INVENTARIO
-            'inventario.view', 'inventario.movimientos', 'inventario.admin',
+            'inventario.view', 'inventario.manage', 'inventario.movimientos', 'inventario.admin',
 
             // DOCUMENTOS 
             'documentos.view', 'documentos.create', 'documentos.edit', 'documentos.download', 'documentos.delete',
@@ -38,6 +38,7 @@ class PermissionSeeder extends Seeder
 
             // CURSOS
             'cursos.view', 'cursos.plantilla', 'cursos.normas', 'cursos.create', 'cursos.edit', 'cursos.alertas', 'cursos.export', 'cursos.delete',
+            'epis.gestion',
             
             // USUARIOS
             'users.view', 'users.manage', 'users.permissions',

@@ -98,7 +98,7 @@
                         <div class="personal-actions">
                             
                             <!-- CANDADO PARA VER FICHA DETALLADA -->
-                            @can('personal.acciones')
+                            @canany(['personal.view', 'personal.acciones'])
                                 <a href="{{ route('personal.show', $personal->id) }}" class="personal-action-icon" title="Ver detalle e historial">
                                     <i class="far fa-eye"></i>
                                 </a>
@@ -127,4 +127,14 @@
             @endforelse
         </tbody>
     </table>
+</div>
+
+<div class="personal-toolbar personal-toolbar-footer">
+    <span class="personal-toolbar-label">Mostrando {{ $personals->firstItem() ?? 0 }} - {{ $personals->lastItem() ?? 0 }} de {{ number_format($personals->total(), 0, ',', '.') }} trabajadores</span>
+
+    @if ($personals->hasPages())
+        <div class="personal-pagination">
+            {{ $personals->onEachSide(1)->links('pagination::bootstrap-4') }}
+        </div>
+    @endif
 </div>

@@ -65,12 +65,10 @@
         /* =========================================================
            2. MAQUILLAJE SELECT2 (Limpio, sin conflictos)
            ========================================================= */
-        /* Contenedor principal: Fuerza el 100% del grid */
         .select2-container {
             width: 100% !important;
         }
 
-        /* La caja visual (Caja blanca) */
         .select2-container--default .select2-selection--multiple {
             background-color: #fff;
             border: 1px solid var(--profile-line);
@@ -80,13 +78,11 @@
             cursor: text;
         }
 
-        /* Foco al hacer clic en la caja blanca */
         .select2-container--default.select2-container--focus .select2-selection--multiple {
             border-color: var(--profile-primary);
             box-shadow: 0 0 0 3px rgba(23, 62, 103, 0.08);
         }
 
-        /* Contenedor Flexbox interno (donde viven las píldoras y el cursor) */
         .select2-container--default .select2-selection--multiple .select2-selection__rendered {
             display: flex;
             flex-wrap: wrap;
@@ -97,7 +93,6 @@
             list-style: none;
         }
 
-        /* Diseño de las píldoras azules */
         .select2-container--default .select2-selection--multiple .select2-selection__choice {
             background-color: #eff6ff;
             border: 1px solid #bfdbfe;
@@ -113,7 +108,6 @@
             gap: 8px;
         }
 
-        /* La cruz "X" de las píldoras */
         .select2-container--default .select2-selection--multiple .select2-selection__choice__remove {
             color: #60a5fa;
             border: none;
@@ -127,9 +121,8 @@
         }
 
         /* =========================================================
-           3. LA CIRUGÍA DEL CURSOR (Esto arregla los saltos)
+           3. LA CIRUGÍA DEL CURSOR
            ========================================================= */
-        /* Quitamos el float nativo de Select2 para que use Flexbox */
         .select2-container--default .select2-selection--multiple .select2-search--inline {
             float: none;
             margin: 0;
@@ -138,7 +131,6 @@
             align-items: center;
         }
 
-        /* EL INPUT: Limpiamos los estilos para que JS controle la anchura al teclear */
         .select2-container--default .select2-search--inline .select2-search__field {
             margin: 0;
             padding: 0;
@@ -150,7 +142,6 @@
             font-family: inherit;
             color: var(--profile-ink);
             outline: none;
-            /* PROHIBIDO PONER WIDTH AQUI. SELECT2 LO CALCULA SOLO. */
         }
 
         /* =========================================================
@@ -168,7 +159,6 @@
             font-weight: 600;
         }
 
-        /* Lista del Modal de Gestión */
         .depto-list-item {
             display: flex; justify-content: space-between; align-items: center; 
             padding: 10px 14px; border-bottom: 1px solid var(--profile-line); transition: background 0.2s;
@@ -204,6 +194,10 @@
             </div>
 
             <div class="profile-hero-actions">
+                <button type="button" class="profile-action profile-action--soft js-start-erp-tour" data-tour="personal-edit" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i>
+                    ¿Cómo funciona?
+                </button>
                 <a href="{{ ($isCreate ?? false) ? route('personal.index') : route('personal.show', $personal->id) }}" class="profile-action profile-action--soft">
                     <i class="fas fa-arrow-left"></i>
                     Volver
@@ -314,6 +308,26 @@
                                     </select>
                                 </div>
 
+                                @if(auth()->user()?->role === 'superadmin' || auth()->user()?->proyectos?->count() > 1)
+                                    @php
+                                        $defaultProyectos = ($isCreate ?? false)
+                                            ? [($proyectoActivoId ?? null)]
+                                            : (isset($personal) ? $personal->proyectos->pluck('id')->toArray() : []);
+                                        $proyectosSeleccionados = old('proyecto_ids', array_filter($defaultProyectos));
+                                    @endphp
+                                    <div class="profile-edit-form-group">
+                                        <label for="proyecto_ids">Sedes / Proyectos</label>
+                                        <select id="proyecto_ids" name="proyecto_ids[]" multiple>
+                                            @foreach($proyectos as $proyecto)
+                                                <option value="{{ $proyecto->id }}" @selected(in_array($proyecto->id, $proyectosSeleccionados ?: []))>
+                                                    {{ $proyecto->nombre }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                        <small class="text-muted">Selecciona las sedes a las que pertenece este trabajador.</small>
+                                    </div>
+                                @endif
+
                                 <!-- 1. PUESTO LABORAL (Línea completa independiente) -->
                                 <div class="profile-edit-form-group">
                                     <label for="puesto_trabajo_id">Puesto Laboral (PRL)</label>
@@ -343,7 +357,7 @@
                                 </div>
 
                             @can('personal.medico')
-                                <!-- 3. CAJA MÉDICA (Contenedor externo limpio al 100% de ancho) -->
+                                <!-- 3. CAJA MÉDICA -->
                                 <div style="width: 100%; box-sizing: border-box; padding: 24px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; margin-top: 24px; grid-column: 1 / -1;">
                                     
                                     <div style="margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px dashed #bbf7d0;">
@@ -372,7 +386,7 @@
                                         </div>
 
                                         <!-- Última Graduación -->
-                                        <div class="profile-edit-form-group">
+                                        <div class="profile-edit-form-group js-graduacion-field">
                                             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                                                 <label for="ultima_graduacion" style="margin-bottom: 0;">Última graduación</label>
                                                 <button type="button" id="set-graduacion-hoy" class="profile-edit-today-btn">Poner hoy</button>
@@ -387,7 +401,7 @@
                                         </div>
 
                                         <!-- Reconocido en -->
-                                        <div class="profile-edit-form-group js-graduacion-field">
+                                        <div class="profile-edit-form-group">
                                             <label for="reconocido_en" style="margin-bottom: 8px;">Reconocido en:</label>
                                             <input type="text" id="reconocido_en" name="reconocido_en" value="{{ old('reconocido_en', $personal->reconocido_en ?? '') }}" class="@error('reconocido_en') is-invalid @enderror">
                                         </div>
@@ -540,12 +554,17 @@
             </div>
         </form>
 
-            <!-- MODAL GESTIÓN DE DEPARTAMENTOS -->
+        <!-- MODAL GESTIÓN DE DEPARTAMENTOS -->
         <div class="profile-modal" id="manage-deptos-modal" aria-hidden="true" role="dialog">
             <div class="profile-modal__panel" style="max-width: 480px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--profile-line); padding-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--profile-line); padding-bottom: 12px; gap: 8px;">
                     <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800; color: var(--profile-ink);"><i class="fas fa-sitemap" style="color: var(--profile-primary); margin-right: 8px;"></i> Gestionar Departamentos</h3>
-                    <button type="button" data-close-manage-deptos style="background: none; border: none; font-size: 1.2rem; color: #94a3b8; cursor: pointer;"><i class="fas fa-times"></i></button>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-personal-deptos" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
+                        <button type="button" data-close-manage-deptos style="background: none; border: none; font-size: 1.2rem; color: #94a3b8; cursor: pointer;"><i class="fas fa-times"></i></button>
+                    </div>
                 </div>
 
                 <!-- Formulario añadir -->
@@ -566,11 +585,11 @@
 @endsection
 
 @section('js')
-<!-- SCRIPT OFICIAL SELECT2 -->
+    @vite(['resources/js/ayuda-tours.js'])
+    <!-- SCRIPT OFICIAL SELECT2 -->
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
     <script>
-        // INICIALIZAR SELECT2 (Anti-Fantasmas Definitivo)
         $(document).ready(function() {
             $('#departamento').select2({
                 placeholder: "Busca o selecciona departamentos...",
@@ -581,7 +600,6 @@
                         return "No se ha encontrado el departamento";
                     }
                 },
-                // LA MAGIA: Si la opción ya está seleccionada, no la renderiza en el menú
                 templateResult: function(option) {
                     if (option.element && option.element.selected) {
                         return null; 
@@ -595,14 +613,11 @@
     <script>
         // Lógica de fechas
         (function() {
-            // Elementos de Revisión Médica
-            const btnHoyUltima = document.getElementById('btn-hoy-ultima'); // ID CORREGIDO
+            const btnHoyUltima = document.getElementById('btn-hoy-ultima');
             const ultimaMedicaInput = document.getElementById('ultima_revision_medica');
             const proximaMedicaInput = document.getElementById('proxima_revision_medica');
-            
             const btnHoyProxima = document.getElementById('btn-hoy-proxima');
 
-            // Elementos de Graduación (gafas)
             const btnHoyGrad = document.getElementById('set-graduacion-hoy');
             const ultimaGradInput = document.getElementById('ultima_graduacion');
             const proximaGradInput = document.getElementById('proxima_graduacion');
@@ -633,7 +648,7 @@
 
             const getMesesPuesto = () => {
                 const selectPuesto = document.getElementById('puesto_trabajo_id');
-                let minMeses = 12; // Valor seguro por defecto
+                let minMeses = 12;
 
                 if (selectPuesto && selectPuesto.selectedIndex >= 0) {
                     const option = selectPuesto.options[selectPuesto.selectedIndex];
@@ -645,12 +660,10 @@
                 return minMeses;
             };
 
-            // 1. Botón "Poner hoy" para ÚLTIMA Revisión Médica
             if (btnHoyUltima && ultimaMedicaInput) {
                 btnHoyUltima.addEventListener('click', function() {
                     const today = new Date();
                     ultimaMedicaInput.value = formatDate(today);
-                    // Calcula la próxima revisión automáticamente según el puesto
                     setNextFrom(today, proximaMedicaInput, getMesesPuesto());
                 });
 
@@ -659,7 +672,6 @@
                 });
             }
 
-            // Si cambia el puesto laboral, recalcular próxima revisión médica automáticamente
             const selectPuesto = document.getElementById('puesto_trabajo_id');
             if (selectPuesto && ultimaMedicaInput && proximaMedicaInput) {
                 selectPuesto.addEventListener('change', function() {
@@ -669,7 +681,6 @@
                 });
             }
 
-            // 2. Botón "Poner hoy" para PRÓXIMA Revisión Médica
             if (btnHoyProxima && proximaMedicaInput) {
                 btnHoyProxima.addEventListener('click', function() {
                     const today = new Date();
@@ -677,18 +688,58 @@
                 });
             }
 
-            // 3. Botón "Poner hoy" para ÚLTIMA Graduación
             if (btnHoyGrad && ultimaGradInput) {
                 btnHoyGrad.addEventListener('click', function() {
                     const today = new Date();
                     ultimaGradInput.value = formatDate(today);
-                    // Calcula la próxima graduación (+12 meses por defecto)
                     setNextFrom(today, proximaGradInput);
                 });
 
                 ultimaGradInput.addEventListener('input', function() {
                     setNextFrom(parseDate(ultimaGradInput.value), proximaGradInput);
                 });
+            }
+        })();
+
+        // LÓGICA PARA DESHABILITAR SELECTS DE TALLAS SI SE MARCA "SIN TALLAS"
+        (function() {
+            const sinTallasCheckbox = document.getElementById('sin_tallas');
+            const tallaFieldIds = ['camiseta', 'chaqueta', 'sudadera', 'pantalon', 'calzado', 'guantes', 'casco', 'gafas', 'bolsa_fod'];
+
+            const toggleTallasFields = () => {
+                if (!sinTallasCheckbox) return;
+                const disabled = sinTallasCheckbox.checked;
+                tallaFieldIds.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.disabled = disabled;
+                        el.style.opacity = disabled ? '0.55' : '1';
+                    }
+                });
+            };
+
+            if (sinTallasCheckbox) {
+                sinTallasCheckbox.addEventListener('change', toggleTallasFields);
+                toggleTallasFields();
+            }
+        })();
+
+        // LÓGICA PARA MOSTRAR/OCULTAR CAMPOS DE GRADUACIÓN
+        (function() {
+            const gafasSelect = document.getElementById('gafas');
+            const graduacionFields = document.querySelectorAll('.js-graduacion-field');
+
+            const toggleGraduacionFields = () => {
+                if (!gafasSelect) return;
+                const isGraduadas = gafasSelect.value === 'Graduadas';
+                graduacionFields.forEach(field => {
+                    field.style.display = isGraduadas ? 'block' : 'none';
+                });
+            };
+
+            if (gafasSelect) {
+                gafasSelect.addEventListener('change', toggleGraduacionFields);
+                toggleGraduacionFields(); 
             }
         })();
 
@@ -704,12 +755,11 @@
             const btnAddDeptoAjax = document.getElementById('btn-add-depto-ajax');
             const selectDepto = document.getElementById('departamento');
 
-            // Pinta la lista leyendo el <select> invisible
             const renderList = () => {
                 deptoList.innerHTML = '';
                 const options = Array.from(selectDepto.options).filter(opt => opt.value !== '');
                 
-                if(options.length === 0) {
+                if (options.length === 0) {
                     deptoList.innerHTML = '<li style="padding: 16px; text-align: center; color: #94a3b8; font-size: 0.9rem;">No hay departamentos. Crea uno arriba.</li>';
                     return;
                 }
@@ -734,7 +784,7 @@
             const closeModal = () => {
                 modalManage.classList.remove('is-open');
                 modalManage.setAttribute('aria-hidden', 'true');
-                inputNewDepto.value = ''; // Limpiar el input al salir
+                inputNewDepto.value = '';
             };
 
             btnManage.addEventListener('click', openModal);
@@ -743,7 +793,7 @@
             // AÑADIR AJAX
             btnAddDeptoAjax.addEventListener('click', async () => {
                 const nombre = inputNewDepto.value.trim();
-                if(!nombre) return;
+                if (!nombre) return;
                 
                 btnAddDeptoAjax.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
                 btnAddDeptoAjax.disabled = true;
@@ -759,8 +809,7 @@
                     });
                     const data = await response.json();
                     
-                    if(response.ok && data.success) {
-                        // Inyectar en el select y avisar a Select2
+                    if (response.ok && data.success) {
                         const option = document.createElement('option');
                         option.value = data.departamento.nombre;
                         option.text = data.departamento.nombre.toUpperCase();
@@ -768,11 +817,11 @@
                         $('#departamento').trigger('change');
                         
                         inputNewDepto.value = '';
-                        renderList(); // Repintar la lista en vivo
+                        renderList();
                     } else {
-                        alert('El departamento ya existe o el nombre no es válido.');
+                        alert(data.message || 'El departamento ya existe o el nombre no es válido.');
                     }
-                } catch(e) {
+                } catch (e) {
                     alert('Error de conexión al crear.');
                 } finally {
                     btnAddDeptoAjax.innerHTML = 'Añadir';
@@ -780,35 +829,35 @@
                 }
             });
 
-            // BORRAR AJAX (Delegación de eventos)
+            // BORRAR AJAX
             deptoList.addEventListener('click', async (e) => {
                 const btn = e.target.closest('.depto-btn-delete');
-                if(!btn) return;
+                if (!btn) return;
 
                 const val = btn.getAttribute('data-val');
-                if(!confirm(`¿Seguro que deseas eliminar definitivamente "${val}" de la base de datos?`)) return;
+                if (!confirm(`¿Seguro que deseas eliminar definitivamente "${val}" de la base de datos?`)) return;
 
                 btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
                 try {
-                    const response = await fetch(`/departamentos/${val}`, {
+                    const response = await fetch('/departamentos/' + encodeURIComponent(val), {
                         method: 'DELETE',
                         headers: { 'X-CSRF-TOKEN': '{{ csrf_token() }}' }
                     });
                     
-                    if(response.ok) {
-                        // Buscarlo en el select y aniquilarlo
+                    if (response.ok) {
                         const opt = Array.from(selectDepto.options).find(o => o.value === val);
-                        if(opt) {
-                            opt.selected = false; // Desmarcarlo si estaba puesto
+                        if (opt) {
+                            opt.selected = false;
                             opt.remove();
                         }
-                        $('#departamento').trigger('change'); // Refrescar UI Select2
-                        renderList(); // Repintar modal
+                        $('#departamento').trigger('change');
+                        renderList();
                     } else {
-                        alert('Error del servidor al intentar borrar.');
+                        const errData = await response.json().catch(() => ({}));
+                        alert(errData.message || 'Error del servidor al intentar borrar.');
                         renderList();
                     }
-                } catch(err) {
+                } catch (err) {
                     alert('Error de conexión al borrar.');
                     renderList();
                 }

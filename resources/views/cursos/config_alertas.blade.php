@@ -51,6 +51,9 @@
         <div style="max-width: 1200px; margin: 0 auto 20px; display: flex; justify-content: space-between; align-items: flex-end; flex-wrap: wrap; gap: 16px;">
             
             <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                <button type="button" class="config-btn config-btn--soft js-start-erp-tour" data-tour="cursos-config-alertas" style="padding: 10px 16px;" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle mr-2"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('cursos.index') }}" class="config-btn config-btn--soft" style="padding: 10px 16px;">
                     <i class="fas fa-arrow-left mr-2"></i> Volver al catálogo
                 </a>
@@ -94,6 +97,7 @@
             <div class="config-card">
                 <div class="config-header">
                     <h2>Destinatarios (PRL)</h2>
+                    @if(isset($proyecto)) <span class="badge badge-info mb-2">Proyecto: {{ $proyecto->nombre }}</span> @endif
                     <p>Añade los correos del personal que debe recibir los informes automatizados.</p>
                 </div>
 
@@ -216,4 +220,8 @@
 
         </div>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

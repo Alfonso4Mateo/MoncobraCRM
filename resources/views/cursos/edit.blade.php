@@ -21,6 +21,11 @@
 
 @section('content')
     <section class="cursos-form-page">
+        <div class="d-flex justify-content-end mb-2" style="max-width:860px; margin:0 auto;">
+            <button type="button" class="cursos-btn cursos-btn--soft js-start-erp-tour" data-tour="cursos-edit" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle mr-1"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <form class="cursos-form-card" action="{{ route('cursos.update', $curso->id) }}" method="POST">
             @csrf
             @method('PUT')
@@ -72,9 +77,13 @@
             </div>
 
             <div class="cursos-actions">
-                <a href="{{ route('cursos.index') }}" class="cursos-btn cursos-btn--soft">Cancelar</a>
+                <a href="{{ route('cursos.gestion') }}" class="cursos-btn cursos-btn--soft">Cancelar</a>
                 <button type="submit" class="cursos-btn cursos-btn--primary">Guardar Cambios</button>
             </div>
         </form>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection
