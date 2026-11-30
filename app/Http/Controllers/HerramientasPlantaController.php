@@ -52,7 +52,7 @@ class HerramientasPlantaController extends Controller
 
     public function index(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $query = HerramientaPlanta::with(['ubicacion', 'familia'])
             ->where('proyecto_id', $proyectoActivoId);
@@ -90,11 +90,16 @@ class HerramientasPlantaController extends Controller
 
         $items = $query->latest()->paginate(12)->withQueryString();
         $base = HerramientaPlanta::where('proyecto_id', $proyectoActivoId);
+        $hoy = now()->toDateString();
         $stats = [
             'total' => (clone $base)->count(),
             'operativos' => (clone $base)->whereIn('estado', ['operativo', 'asignado'])->count(),
             'mantenimiento' => (clone $base)->whereIn('estado', ['mantenimiento', 'reparacion'])->count(),
-            'alertas' => (clone $base)->whereIn('estado', ['mantenimiento', 'reparacion'])->count(),
+            'alertas' => (clone $base)->where(function ($q) use ($hoy) {
+                $q->whereIn('estado', ['mantenimiento', 'reparacion'])
+                    ->orWhereDate('fecha_inspeccion', '<', $hoy)
+                    ->orWhereDate('fecha_mantenimiento', '<', $hoy);
+            })->count(),
         ];
 
         return view('herramientas.planta.index', [
@@ -171,6 +176,15 @@ class HerramientasPlantaController extends Controller
                     $estado = 'operativo';
                 }
 
+                $responsableTexto = $this->value($row, 'responsable');
+                $personalMatchId = null;
+                if ($responsableTexto !== null) {
+                    $personalMatch = Personal::whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
+                        ->get(['id', 'name', 'apellido'])
+                        ->first(fn ($p) => mb_strtolower(trim($p->name . ' ' . $p->apellido)) === mb_strtolower($responsableTexto));
+                    $personalMatchId = $personalMatch?->id;
+                }
+
                 $item = HerramientaPlanta::updateOrCreate(
                     ['proyecto_id' => $proyectoActivoId, 'id_interno' => $idInterno],
                     [
@@ -185,9 +199,10 @@ class HerramientasPlantaController extends Controller
                         'ubicacion_id' => $ubicacion,
                         'almacen' => $this->value($row, 'almacen'),
                         'estado' => $estado,
-                        'stock' => $this->numberOrDefault($row['stock'] ?? null, 1),
+                        'stock' => max(0, $this->numberOrDefault($row['stock'] ?? null, 1)),
                         'unidad_medida' => $this->value($row, 'unidad_medida') ?: 'und',
-                        'responsable' => $this->value($row, 'responsable'),
+                        'responsable' => $responsableTexto,
+                        'personal_id' => $personalMatchId,
                         'proveedor' => $this->value($row, 'proveedor'),
                         'fecha_registro' => now()->toDateString(),
                         'fecha_adquisicion' => $this->parseImportDate($row['fecha_adquisicion'] ?? null),
@@ -265,8 +280,13 @@ class HerramientasPlantaController extends Controller
 
     private function resolveDepartamento($value): ?int
     {
-        $value = mb_strtolower(trim((string) $value), 'UTF-8');
-        return $value === '' ? null : Departamento::firstOrCreate(['nombre' => $value])->id;
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        $existente = Departamento::whereRaw('LOWER(nombre) = ?', [mb_strtolower($value, 'UTF-8')])->first();
+        return $existente?->id ?? Departamento::create(['nombre' => $value])->id;
     }
 
     private function applyFilters($query, Request $request): void
@@ -298,19 +318,20 @@ class HerramientasPlantaController extends Controller
         }
 
         if ($request->filled('alerta')) {
+            $hoy = now()->toDateString();
             if ($request->alerta === 'oca_vencida') {
-                $query->whereDate('fecha_inspeccion', '<', now());
+                $query->whereDate('fecha_inspeccion', '<', $hoy);
             } elseif ($request->alerta === 'oca_proxima') {
-                $query->whereBetween('fecha_inspeccion', [now(), now()->addDays(30)]);
+                $query->whereBetween('fecha_inspeccion', [$hoy, now()->addDays(30)->toDateString()]);
             } elseif ($request->alerta === 'mantenimiento') {
-                $query->whereDate('fecha_mantenimiento', '<', now());
+                $query->whereDate('fecha_mantenimiento', '<', $hoy);
             }
         }
     }
 
     public function create(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         return view('herramientas.planta.form', [
             'familias' => FamiliaHerramienta::where('activo', true)->orderBy('nombre')->get(),
@@ -415,6 +436,16 @@ class HerramientasPlantaController extends Controller
         $this->assertPersonalInProyecto($data['personal_id'] ?? null, (int) $herramientaPlanta->proyecto_id);
         $data = $this->resolvePersonalAssignment($data);
 
+        if (($data['estado'] ?? '') === 'operativo') {
+            $data['bloqueado'] = false;
+            $data['motivo_bloqueo'] = null;
+            $data['dias_estimados_baja'] = null;
+            $data['fecha_baja'] = null;
+            if (empty($data['personal_id'])) {
+                $data['responsable'] = null;
+            }
+        }
+
         if ($request->hasFile('imagen')) {
             if ($herramientaPlanta->imagen) {
                 Storage::disk('public')->delete($herramientaPlanta->imagen);
@@ -429,6 +460,10 @@ class HerramientasPlantaController extends Controller
     public function destroy(HerramientaPlanta $herramientaPlanta)
     {
         $this->authorizeActivoProyecto($herramientaPlanta);
+
+        if ($herramientaPlanta->estado === 'asignado') {
+            return back()->with('error', 'No se puede eliminar una herramienta actualmente asignada a un operario. Pásala primero a Operativo/Disponible.');
+        }
 
         $herramientaPlanta->delete();
         return redirect()->route('herramientas.index')->with('success', 'Herramienta eliminada correctamente.');

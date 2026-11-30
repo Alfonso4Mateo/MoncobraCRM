@@ -4,7 +4,7 @@
 
 @section('content')
     @php
-        $isCarga = $modo === 'carga';$volverUrl = $volverACliente && $clienteSeleccionadoId
+        $volverUrl = $volverACliente && $clienteSeleccionadoId
             ? route('clientes.show', $clienteSeleccionadoId)
             : route('presupuestos.index');
     @endphp
@@ -23,9 +23,14 @@
         @endif
 
         <article class="presupuesto-card">
-            <header>
-                <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
-                <h2>Presupuesto cliente</h2>
+            <header class="d-flex flex-wrap align-items-center justify-content-between" style="gap:10px;">
+                <div class="d-flex align-items-center" style="gap:10px;">
+                    <i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
+                    <h2 class="mb-0">Presupuesto cliente</h2>
+                </div>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="presupuestos-create" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+                </button>
             </header>
 
             <form action="{{ route('presupuestos.store') }}" method="POST" enctype="multipart/form-data" novalidate id="form-crear-presupuesto">
@@ -252,6 +257,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         (function () {
             const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
@@ -321,7 +327,8 @@
                 const cantidad = Math.max(0, safeNumber(item?.cantidad));
                 const precioUnitario = Math.max(0, safeNumber(item?.precio_unitario));
                 const margen = Math.max(0, safeNumber(item?.margen));
-                const total = cantidad * precioUnitario * (1 + (margen / 100));
+                const precioConMargen = Number((precioUnitario * (1 + (margen / 100))).toFixed(2));
+                const total = cantidad * precioConMargen;
 
                 return {
                     articulo: String(item?.articulo ?? '').trim(),
@@ -460,7 +467,8 @@
                     return;
                 }
 
-                const total = cantidad * precioUnitario * (1 + (margen / 100));
+                const precioConMargen = Number((precioUnitario * (1 + (margen / 100))).toFixed(2));
+                const total = cantidad * precioConMargen;
 
                 const payload = {
                     articulo: (editingIndex !== null && items[editingIndex]) ? String(items[editingIndex].articulo ?? '').trim() : '',
@@ -469,7 +477,7 @@
                     medida,
                     precio_unitario: Number(precioUnitario.toFixed(2)),
                     margen: Number(margen.toFixed(2)),
-                    precio_con_margen: Number((precioUnitario * (1 + (margen / 100))).toFixed(2)),
+                    precio_con_margen: precioConMargen,
                     total: Number(total.toFixed(2)),
                 };
 
@@ -521,6 +529,7 @@
                             inputDesc.focus();
                         }, 10);
                     } else {
+                        inputDesc.value = '';
                         containerDesc.style.opacity = '0';
                         setTimeout(() => {
                             containerDesc.style.display = 'none';

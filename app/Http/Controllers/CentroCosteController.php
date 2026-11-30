@@ -40,9 +40,25 @@ class CentroCosteController extends Controller
     {
         $this->authorize('presupuestos.manage');
 
-        $enUso = Presupuesto::where('ot', $centroCoste->codigo)->exists()
-            || PedidoCliente::where('ot', $centroCoste->codigo)->exists()
-            || AlbaranCliente::where('ot', $centroCoste->codigo)->exists();
+        $codigo = (string) $centroCoste->codigo;
+        $etiquetaCompleta = (string) $centroCoste->etiqueta_completa;
+        $prefijo = $codigo . ' (%';
+
+        $enUso = Presupuesto::where(function ($query) use ($codigo, $etiquetaCompleta, $prefijo) {
+            $query->where('ot', $codigo)
+                ->orWhere('ot', $etiquetaCompleta)
+                ->orWhere('ot', 'like', $prefijo);
+        })->exists()
+            || PedidoCliente::where(function ($query) use ($codigo, $etiquetaCompleta, $prefijo) {
+                $query->where('ot', $codigo)
+                    ->orWhere('ot', $etiquetaCompleta)
+                    ->orWhere('ot', 'like', $prefijo);
+            })->exists()
+            || AlbaranCliente::where(function ($query) use ($codigo, $etiquetaCompleta, $prefijo) {
+                $query->where('ot', $codigo)
+                    ->orWhere('ot', $etiquetaCompleta)
+                    ->orWhere('ot', 'like', $prefijo);
+            })->exists();
 
         if ($enUso) {
             return back()->with('error', 'No se puede eliminar este Centro de Coste porque está vinculado a presupuestos, pedidos o albaranes.');

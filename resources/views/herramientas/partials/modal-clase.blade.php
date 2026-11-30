@@ -11,7 +11,12 @@
 
 <div id="modal-clase" class="clase-modal-overlay" onclick="cerrarModalClase()">
     <div class="clase-modal-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px; color: #191c1e; font-weight: 800;">Catálogo de Clases</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0; color: #191c1e; font-weight: 800;">Catálogo de Clases</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramientas-clase" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 15px;">Añade o elimina clasificaciones.</p>
         
         <div id="clase-error" class="alert alert-danger" style="display:none; font-size:12px; font-weight:bold; padding:8px; background:#fee1df; color:#c92328; border:0; border-radius: 4px; margin-bottom: 15px;"></div>
@@ -76,10 +81,25 @@
 
     function eliminarClaseAjax(id) {
         if(!confirm('¿Estás seguro de eliminar esta clase del catálogo?')) return;
+        const item = document.getElementById('cls-item-' + id);
+        const nombreClase = item ? item.querySelector('span')?.textContent.trim() : null;
+
         fetch(`/clases-herramientas/ajax/${id}`, { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' } })
         .then(response => {
-            if(response.ok) document.getElementById('cls-item-' + id).remove();
-            else alert('Hubo un problema al intentar eliminar la clase.');
+            if(response.ok) {
+                if (item) item.remove();
+                const select = document.getElementById('clase_select');
+                if (select && nombreClase) {
+                    for (let i = 0; i < select.options.length; i++) {
+                        if (select.options[i].value === nombreClase) {
+                            select.remove(i);
+                            break;
+                        }
+                    }
+                }
+            } else {
+                alert('Hubo un problema al intentar eliminar la clase.');
+            }
         });
     }
 </script>

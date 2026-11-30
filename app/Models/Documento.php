@@ -71,4 +71,9 @@ class Documento extends Model
             $activity->properties = $activity->properties->put('old', $this->getAttributes());
         }
     }
+
+    public function proyecto(): BelongsTo
+    {
+        return $this->belongsTo(Proyecto::class, 'proyecto_id');
+    }
 }

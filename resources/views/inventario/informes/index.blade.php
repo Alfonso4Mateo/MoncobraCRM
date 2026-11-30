@@ -43,7 +43,10 @@
             <h1 class="kardex-title">Gestión de Informes de Inventario</h1>
             <p class="kardex-subtitle">Configura, previsualiza y exporta informes en CSV o consulta los reportes generados hoy por el equipo.</p>
         </div>
-        <div class="d-flex align-items-center" style="gap: 0.65rem;">
+        <div class="d-flex flex-wrap align-items-center" style="gap: 0.65rem;">
+            <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-informes-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                 <i class="fas fa-arrow-left"></i> Volver al Inventario
             </a>
@@ -360,6 +363,9 @@
         <div class="modal-content" style="border-radius: 14px; border: none;">
             <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
                 <h5 class="modal-title font-weight-bold" style="color: #0f2747;" id="modalHistTitle">Vista del Informe</h5>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-inv-informe-hist" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <button type="button" class="close" data-dismiss="modal" data-bs-dismiss="modal" aria-label="Cerrar">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -376,6 +382,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     document.querySelectorAll('.btn-ver-preview-hist').forEach(function (btn) {

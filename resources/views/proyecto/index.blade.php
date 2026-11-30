@@ -14,10 +14,15 @@
             <h1 class="m-0">Gestión Proyectos</h1>
             <p class="proyectos-subtitle">Visualiza y selecciona el proyecto activo desde una vista rápida por tarjetas.</p>
         </div>
-        <a href="{{ route('herramientas.proyectos.create') }}" class="btn-create-project">
-            <i class="fas fa-plus"></i>
-            Crear nuevo proyecto
-        </a>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="proyecto-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <a href="{{ route('herramientas.proyectos.create') }}" class="btn-create-project">
+                <i class="fas fa-plus"></i>
+                Crear nuevo proyecto
+            </a>
+        </div>
     </div>
 @endsection
 
@@ -88,4 +93,8 @@
             @endforeach
         </div>
     @endif
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

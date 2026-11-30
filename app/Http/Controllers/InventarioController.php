@@ -23,7 +23,7 @@ class InventarioController extends Controller
     public function __construct(private readonly ?InventarioStockService $stockService = null)
     {
         $this->middleware('auth');
-        $this->middleware('permission:inventario.view')->only(['index', 'show']);
+        $this->middleware('permission:inventario.view')->only(['index', 'show', 'showSalidaDocumento']);
         $this->middleware('permission:inventario.manage')->only([
             'create',
             'store',
@@ -107,21 +107,11 @@ class InventarioController extends Controller
                     $stockMin = (int) ($variante->stock_minimo ?? $articulo->stock_minimo_global ?? 0);
                     $criticoMin = (int) ($variante->nivel_critico ?? $articulo->nivel_critico_global ?? 0);
 
-                    if ($stockVariante <= $criticoMin) {
-                        $estadoVar = 'critico';
-                        $estadoVarTexto = 'Crítico';
-                        if ($stockVariante > 0) {
-                            $hijosCriticos++;
-                        }
-                    } elseif ($stockVariante <= $stockMin) {
-                        $estadoVar = 'bajo';
-                        $estadoVarTexto = 'Reposición';
-                        if ($stockVariante > 0) {
-                            $hijosReposicion++;
-                        }
-                    } else {
-                        $estadoVar = 'optimo';
-                        $estadoVarTexto = 'Óptimo';
+                    [$estadoVar, $estadoVarTexto] = $this->resolveStockEstado($stockVariante, $stockMin, $criticoMin);
+                    if ($estadoVar === 'critico') {
+                        $hijosCriticos++;
+                    } elseif ($estadoVar === 'bajo') {
+                        $hijosReposicion++;
                     }
 
                     $nombresAlmacenes = $stocksFiltrados->where('cantidad', '>', 0)->map(function ($sa) {
@@ -157,18 +147,14 @@ class InventarioController extends Controller
                 $stockMinPadre = (int) ($articulo->stock_minimo_global ?? 0);
                 $criticoPadre = (int) ($articulo->nivel_critico_global ?? 0);
 
-                if ($stockTotalArticulo <= $criticoPadre) {
-                    $estadoGrupo = 'critico';
-                    $estadoTextoGrupo = 'Crítico';
-                } elseif ($stockTotalArticulo <= $stockMinPadre) {
-                    $estadoGrupo = 'bajo';
-                    $estadoTextoGrupo = 'Reposición';
-                } else {
-                    $estadoGrupo = 'optimo';
-                    $estadoTextoGrupo = 'Óptimo';
-                }
+                [$estadoGrupo, $estadoTextoGrupo] = $this->resolveStockEstado($stockTotalArticulo, $stockMinPadre, $criticoPadre);
 
-                $almacenesPadre = $articulo->variantes->flatMap(fn ($v) => $v->stockAlmacenes ?? collect())
+                $almacenesPadre = $variantes
+                    ->flatMap(function ($v) use ($almacenId) {
+                        return ($v->stockAlmacenes ?? collect())->when($almacenId, function ($c) use ($almacenId) {
+                            return $c->where('almacen_id', (int) $almacenId);
+                        });
+                    })
                     ->where('cantidad', '>', 0)
                     ->map(fn ($sa) => $sa->almacen?->nombre)
                     ->filter()
@@ -217,21 +203,27 @@ class InventarioController extends Controller
             ->sum('cantidad');
 
         $variantesActivasProyecto = InventarioVariante::query()
+            ->with('articulo:id,stock_minimo_global,nivel_critico_global')
             ->whereHas('articulo', fn ($q) => $q->where('proyecto_id', $proyectoId)->where('activo', true))
             ->where('activo', true)
             ->withSum('stockAlmacenes as stock_calculado', 'cantidad')
             ->get();
 
         $nivelCritico = $variantesActivasProyecto
-            ->filter(fn ($v) => (int) ($v->stock_calculado ?? 0) <= (int) ($v->nivel_critico ?? 0))
+            ->filter(function ($v) {
+                $stock = (int) ($v->stock_calculado ?? 0);
+                $min = (int) ($v->stock_minimo ?? $v->articulo?->stock_minimo_global ?? 0);
+                $crit = (int) ($v->nivel_critico ?? $v->articulo?->nivel_critico_global ?? 0);
+                return $this->resolveStockEstado($stock, $min, $crit)[0] === 'critico';
+            })
             ->count();
 
         $stockBajo = $variantesActivasProyecto
             ->filter(function ($v) {
                 $stock = (int) ($v->stock_calculado ?? 0);
-                $min = (int) ($v->stock_minimo ?? 0);
-                $crit = (int) ($v->nivel_critico ?? 0);
-                return $stock > $crit && $stock <= $min;
+                $min = (int) ($v->stock_minimo ?? $v->articulo?->stock_minimo_global ?? 0);
+                $crit = (int) ($v->nivel_critico ?? $v->articulo?->nivel_critico_global ?? 0);
+                return $this->resolveStockEstado($stock, $min, $crit)[0] === 'bajo';
             })
             ->count();
 
@@ -653,6 +645,19 @@ class InventarioController extends Controller
 
         $almacenModel = $this->resolveAlmacenProyecto($proyectoId, $validated['almacen'] ?? null);
 
+        $articuloExistente = InventarioArticulo::query()
+            ->where('proyecto_id', $proyectoId)
+            ->where('codigo', $validated['codigo'])
+            ->first();
+
+        if ($articuloExistente && (!$articuloExistente->activo || empty($variantesRows))) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'codigo' => $articuloExistente->activo
+                    ? "Ya existe un artículo activo con el código '{$validated['codigo']}'. Edítalo desde el listado."
+                    : "El código '{$validated['codigo']}' pertenece a un artículo dado de baja. Usa otro código distinto.",
+            ]);
+        }
+
         DB::transaction(function () use ($proyectoId, $validated, $tiposAtributos, $atributosVariante, $variantesRows, $almacenModel) {
             $articulo = InventarioArticulo::updateOrCreate(
                 ['proyecto_id' => $proyectoId, 'codigo' => $validated['codigo']],
@@ -674,6 +679,7 @@ class InventarioController extends Controller
                 $existingVariantes = $articulo->variantes()->with('stockAlmacenes')->get()->keyBy('id');
                 $processedVariantIds = [];
                 $activeNewVariants = collect();
+                $usedCodes = [];
 
                 foreach ($variantesRows as $index => $varianteRow) {
                     $atributos = $varianteRow['atributos'];
@@ -707,7 +713,8 @@ class InventarioController extends Controller
 
                     $codigoItem = !empty($varianteRow['sku'])
                         ? $varianteRow['sku']
-                        : $this->buildVariantCode($validated['codigo'], $atributos, $index, $existingVar?->id);
+                        : $this->buildVariantCode($validated['codigo'], $atributos, $index, $existingVar?->id, $usedCodes);
+                    $usedCodes[] = $codigoItem;
 
                     $descripcionItem = $this->buildVariantDescription($validated['descripcion'], $atributos);
                     $almacenFila = $this->resolveAlmacenProyecto($proyectoId, $varianteRow['almacen_id'] ?? null) ?? $almacenModel;
@@ -748,10 +755,7 @@ class InventarioController extends Controller
                     }
 
                     if ($almacenFila) {
-                        InventarioStockAlmacen::updateOrCreate(
-                            ['variante_id' => $targetVar->id, 'almacen_id' => $almacenFila->id],
-                            ['cantidad' => $stockActual]
-                        );
+                        $this->syncVarianteStockDesdeFormulario($proyectoId, $targetVar, $almacenFila, $stockActual, 'Stock inicial / alta de variante');
                     }
 
                     $processedVariantIds[] = $targetVar->id;
@@ -784,10 +788,7 @@ class InventarioController extends Controller
                 );
 
                 if ($almacenModel) {
-                    InventarioStockAlmacen::updateOrCreate(
-                        ['variante_id' => $varModel->id, 'almacen_id' => $almacenModel->id],
-                        ['cantidad' => $stockInicial]
-                    );
+                    $this->syncVarianteStockDesdeFormulario($proyectoId, $varModel, $almacenModel, $stockInicial, 'Stock inicial al crear artículo');
                 }
             }
         });
@@ -1020,6 +1021,7 @@ class InventarioController extends Controller
                 $existingVariantes = $articulo->variantes()->with('stockAlmacenes')->get()->keyBy('id');
                 $processedVariantIds = [];
                 $activeNewVariants = collect();
+                $usedCodes = [];
 
                 foreach ($variantesRows as $index => $varianteRow) {
                     $atributos = $varianteRow['atributos'];
@@ -1053,7 +1055,8 @@ class InventarioController extends Controller
 
                     $codigoItem = !empty($varianteRow['sku'])
                         ? $varianteRow['sku']
-                        : $this->buildVariantCode($validated['codigo'], $atributos, $index, $existingVar?->id);
+                        : $this->buildVariantCode($validated['codigo'], $atributos, $index, $existingVar?->id, $usedCodes);
+                    $usedCodes[] = $codigoItem;
 
                     $descripcionItem = $this->buildVariantDescription($validated['descripcion'], $atributos);
                     $almacenFila = $this->resolveAlmacenProyecto($proyectoId, $varianteRow['almacen_id'] ?? null) ?? $almacenModel;
@@ -1094,10 +1097,7 @@ class InventarioController extends Controller
                     }
 
                     if ($almacenFila) {
-                        InventarioStockAlmacen::updateOrCreate(
-                            ['variante_id' => $targetVar->id, 'almacen_id' => $almacenFila->id],
-                            ['cantidad' => $stockActual]
-                        );
+                        $this->syncVarianteStockDesdeFormulario($proyectoId, $targetVar, $almacenFila, $stockActual, 'Ajuste desde edición de variante');
                     }
 
                     $processedVariantIds[] = $targetVar->id;
@@ -1147,10 +1147,7 @@ class InventarioController extends Controller
                 }
 
                 if ($almacenModel && array_key_exists('stock_actual', $validated) && $validated['stock_actual'] !== null) {
-                    InventarioStockAlmacen::updateOrCreate(
-                        ['variante_id' => $targetVar->id, 'almacen_id' => $almacenModel->id],
-                        ['cantidad' => (int) $validated['stock_actual']]
-                    );
+                    $this->syncVarianteStockDesdeFormulario($proyectoId, $targetVar, $almacenModel, (int) $validated['stock_actual'], 'Ajuste desde edición de producto');
                 }
 
                 // Si antes tenía múltiples variantes y pasó a simple, depurar las sobrantes
@@ -1331,7 +1328,66 @@ class InventarioController extends Controller
         return $variantes;
     }
 
-    protected function buildVariantCode(string $baseCode, array $atributos, int $index, ?int $ignoreId = null): string
+    private function resolveStockEstado(int $stock, int $stockMin, int $criticoMin): array
+    {
+        if ($stock <= $criticoMin) {
+            return ['critico', 'Crítico'];
+        }
+        if ($stock <= $stockMin) {
+            return ['bajo', 'Reposición'];
+        }
+
+        return ['optimo', 'Óptimo'];
+    }
+
+    private function syncVarianteStockDesdeFormulario(
+        int $proyectoId,
+        InventarioVariante $variante,
+        Almacen $almacen,
+        int $cantidadObjetivo,
+        string $motivo
+    ): void {
+        $almacenesConStock = InventarioStockAlmacen::query()
+            ->where('variante_id', $variante->id)
+            ->where('cantidad', '>', 0)
+            ->count();
+
+        // Protección multi-almacén: si el stock está repartido en varios almacenes, no sobrescribir desde edición de ficha
+        if ($almacenesConStock > 1) {
+            return;
+        }
+
+        $stockActualAlmacen = (int) (InventarioStockAlmacen::query()
+            ->where('variante_id', $variante->id)
+            ->where('almacen_id', $almacen->id)
+            ->value('cantidad') ?? 0);
+
+        $delta = $cantidadObjetivo - $stockActualAlmacen;
+        if ($delta === 0) {
+            return;
+        }
+
+        $service = $this->stockService ?? app(InventarioStockService::class);
+        if ($delta > 0) {
+            $service->entrada([
+                'proyecto_id' => $proyectoId,
+                'almacen_destino_id' => $almacen->id,
+                'lineas' => [['variante_id' => $variante->id, 'cantidad' => $delta]],
+                'motivo' => $motivo,
+                'created_by' => auth()->id(),
+            ]);
+        } else {
+            $service->salida([
+                'proyecto_id' => $proyectoId,
+                'almacen_origen_id' => $almacen->id,
+                'lineas' => [['variante_id' => $variante->id, 'cantidad' => abs($delta)]],
+                'motivo' => $motivo,
+                'created_by' => auth()->id(),
+            ]);
+        }
+    }
+
+    protected function buildVariantCode(string $baseCode, array $atributos, int $index, ?int $ignoreId = null, array $usedCodes = []): string
     {
         $segmentos = [];
         foreach ($atributos as $valores) {
@@ -1347,7 +1403,7 @@ class InventarioController extends Controller
         $candidato = $codigo;
         $contador = 2;
 
-        while (InventarioVariante::query()
+        while (in_array($candidato, $usedCodes, true) || InventarioVariante::query()
             ->when($ignoreId, fn ($query) => $query->where('id', '<>', $ignoreId))
             ->where('proyecto_id', $this->resolveActiveProyectoId(request()))
             ->where('codigo', $candidato)

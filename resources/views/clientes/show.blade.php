@@ -32,7 +32,10 @@
                 <h1>Historial del Cliente: {{ $cliente->empresa_nombre }}</h1>
                 <p>Gestión integral del flujo de pedidos y trazabilidad de fabricación.</p>
             </div>
-            <div class="cliente-show-actions">
+            <div class="cliente-show-actions d-flex flex-wrap align-items-center" style="gap:8px;">
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="clientes-show" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+                </button>
                 @can('presupuestos.manage')
                 <a href="{{ route('presupuestos.create', ['cliente_id' => $cliente->id, 'volver_cliente' => 1]) }}" class="btn-nuevo-presupuesto">
                     <i class="fas fa-plus" aria-hidden="true"></i>
@@ -397,4 +400,8 @@
 
 @section('css')
     @vite(['resources/css/clientes-show.css'])
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

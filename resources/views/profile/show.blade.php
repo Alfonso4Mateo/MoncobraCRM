@@ -24,12 +24,15 @@
                     >
                 @else
                     <div class="avatar-placeholder">
-                        {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}{{ strtoupper(substr(strstr(Auth::user()->name . ' ', ' '), 1, 1)) }}
+                        {{ mb_strtoupper(mb_substr(trim(Auth::user()->name), 0, 1)) }}{{ mb_strtoupper(mb_substr(trim(Auth::user()->apellido ?? ''), 0, 1)) }}
                     </div>
                 @endif
             </div>
 
             <div class="avatar-actions">
+                <button type="button" class="btn btn-secondary js-start-erp-tour" data-tour="profile-show" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('dashboard') }}" class="btn btn-secondary">
                     <i class="fas fa-arrow-left"></i> Dashboard
                 </a>
@@ -142,4 +145,8 @@
 
     </div>
 </div>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

@@ -35,6 +35,40 @@ class PersonalCursoController extends Controller
         abort_unless($pertenece, 403, 'No tienes permisos para gestionar trabajadores de otra sede.');
     }
 
+    /**
+     * Comprueba que el curso pertenezca a alguno de los proyectos del usuario autenticado
+     * (salvo que sea superadmin).
+     */
+    private function authorizeCursoProyecto(int $cursoId): void
+    {
+        $user = auth()->user();
+        if (!$user || $user->role === 'superadmin') {
+            return;
+        }
+
+        $misProyectosIds = $user->proyectos->pluck('id')->all();
+        $cursoValido = !empty($misProyectosIds)
+            && Curso::where('id', $cursoId)
+                ->whereHas('proyectos', fn ($q) => $q->whereIn('proyectos.id', $misProyectosIds))
+                ->exists();
+
+        abort_unless($cursoValido, 403, 'No tienes acceso a un curso de otra sede.');
+    }
+
+    private function deleteUnusedDiplomaIfOrphan(?string $path): void
+    {
+        if (!$path) {
+            return;
+        }
+
+        $inHistorial = DB::table('historial_cursos')->where('archivo_diploma', $path)->exists();
+        $inDocumentos = Documento::where('path', $path)->exists();
+
+        if (!$inHistorial && !$inDocumentos && Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
+    }
+
     // 1. ASIGNAR / ACTUALIZAR / SUBIR DIPLOMA
     public function update(Request $request, Personal $personal)
     {
@@ -50,8 +84,11 @@ class PersonalCursoController extends Controller
         ]);
 
         $cursoId = (int) $request->curso_id;
+        $this->authorizeCursoProyecto($cursoId);
 
-        DB::transaction(function () use ($request, $personal, $cursoId) {
+        $oldDiplomaPath = null;
+
+        DB::transaction(function () use ($request, $personal, $cursoId, &$oldDiplomaPath) {
             $pivotData = [
                 'fecha_realizacion' => $request->fecha_realizacion ?: null,
                 'apto' => $request->boolean('apto'),
@@ -60,6 +97,9 @@ class PersonalCursoController extends Controller
 
             // Guardamos el diploma físico y creamos el registro en el módulo Documentos
             if ($request->hasFile('archivo_diploma')) {
+                $cursoActual = $personal->cursos()->where('cursos.id', $cursoId)->first();
+                $oldDiplomaPath = $cursoActual?->pivot?->archivo_diploma;
+
                 $file = $request->file('archivo_diploma');
 
                 // Lo guardamos en su ruta original para mantener compatibilidad con RRHH
@@ -82,7 +122,7 @@ class PersonalCursoController extends Controller
                 }
 
                 if (!$proyectoId) {
-                    $proyectoId = $this->resolveProyectoForCorrelativo($request);
+                    $proyectoId = $this->resolveActiveProyectoId($request);
                 }
 
                 $nombreCompleto = trim($personal->name . ' ' . $personal->apellido);
@@ -112,6 +152,10 @@ class PersonalCursoController extends Controller
             $personal->cursos()->syncWithoutDetaching([$cursoId => $pivotData]);
         });
 
+        if ($oldDiplomaPath) {
+            $this->deleteUnusedDiplomaIfOrphan($oldDiplomaPath);
+        }
+
         return response()->json(['success' => true, 'message' => 'Curso actualizado.']);
     }
 
@@ -120,8 +164,16 @@ class PersonalCursoController extends Controller
     {
         $this->authorize('cursos.edit');
         $this->authorizePersonalProyecto($personal);
+        $this->authorizeCursoProyecto($curso->id);
+
+        $cursoActual = $personal->cursos()->where('cursos.id', $curso->id)->first();
+        $oldDiplomaPath = $cursoActual?->pivot?->archivo_diploma;
 
         $personal->cursos()->detach($curso->id);
+
+        if ($oldDiplomaPath) {
+            $this->deleteUnusedDiplomaIfOrphan($oldDiplomaPath);
+        }
 
         if ($request->expectsJson() || $request->ajax()) {
             return response()->json(['success' => true, 'message' => 'Curso desasignado correctamente']);
@@ -135,6 +187,7 @@ class PersonalCursoController extends Controller
     {
         $this->authorize('cursos.edit');
         $this->authorizePersonalProyecto($personal);
+        $this->authorizeCursoProyecto($curso->id);
 
         $cursoTrabajador = $personal->cursos()->where('cursos.id', $curso->id)->first();
 

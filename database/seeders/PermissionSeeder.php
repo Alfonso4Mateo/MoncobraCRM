@@ -20,8 +20,9 @@ class PermissionSeeder extends Seeder
             // PRESUPUESTOS
             'presupuestos.view', 'presupuestos.manage', 'presupuestos.download', 'presupuestos.delete',
 
-            // PEDIDOS CLIENTE
+            // PEDIDOS CLIENTE Y BOLSAS
             'pedidos.view', 'pedidos.manage', 'pedidos.download', 'pedidos.delete',
+            'bolsas.view',
 
             // ALBARANES CLIENTE
             'albaranes.view', 'albaranes.manage', 'albaranes.download', 'albaranes.delete',
@@ -40,7 +41,6 @@ class PermissionSeeder extends Seeder
             'epis.gestion',
 
             // HERRAMIENTAS PLANTA
-            'activos.manage',
             'herramientas.view', 'herramientas.manage', 'herramientas.movimientos', 'herramientas.eventos', 'herramientas.documentos', 'herramientas.delete',
 
             // EQUIPOS INFORMÁTICOS
@@ -54,6 +54,9 @@ class PermissionSeeder extends Seeder
 
             // USUARIOS
             'users.view', 'users.manage', 'users.permissions',
+
+            // GRÁFICAS DEL DASHBOARD
+            'graficas.view', 'graficas.manage',
 
             // AUDITORÍA
             'audit.view', 'audit.export', 'audit.delete',

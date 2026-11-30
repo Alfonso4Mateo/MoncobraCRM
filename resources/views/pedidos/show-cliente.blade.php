@@ -17,6 +17,9 @@
                 </p>
             </div>
             <div style="display: flex; gap: 10px; align-items: center;">
+                <button type="button" class="pedido-back-btn js-start-erp-tour" data-tour="pedidos-show-cliente" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('albaranes.index') }}" class="pedido-back-btn">Volver a albaranes</a>
             </div>
         </header>
@@ -103,6 +106,9 @@
                     
                     <div class="modal-header">
                         <h5 class="modal-title" id="modalLabel">Editar Descripción de la Línea</h5>
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-pedido-editar-desc" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
                             <span aria-hidden="true">&times;</span>
                         </button>
@@ -128,6 +134,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         $(document).ready(function() {
             $('#modalEditarDescripcion').on('show.bs.modal', function (event) {

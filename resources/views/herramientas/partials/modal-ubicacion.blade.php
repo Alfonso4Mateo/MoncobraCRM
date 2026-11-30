@@ -16,7 +16,12 @@
 <!-- MODAL AJAX DE UBICACIÓN -->
 <div id="modal-ubicacion" class="ubicacion-modal-overlay" onclick="cerrarModalUbicacion()">
     <div class="ubicacion-modal-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px; color: #191c1e; font-weight: 800;">Gestionar Ubicaciones</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0; color: #191c1e; font-weight: 800;">Gestionar Ubicaciones</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramientas-ubicacion" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 15px;">
             Añade nuevos centros de trabajo o elimina los que ya no uses.
         </p>

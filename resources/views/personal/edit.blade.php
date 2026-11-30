@@ -194,6 +194,10 @@
             </div>
 
             <div class="profile-hero-actions">
+                <button type="button" class="profile-action profile-action--soft js-start-erp-tour" data-tour="personal-edit" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i>
+                    ¿Cómo funciona?
+                </button>
                 <a href="{{ ($isCreate ?? false) ? route('personal.index') : route('personal.show', $personal->id) }}" class="profile-action profile-action--soft">
                     <i class="fas fa-arrow-left"></i>
                     Volver
@@ -553,9 +557,14 @@
         <!-- MODAL GESTIÓN DE DEPARTAMENTOS -->
         <div class="profile-modal" id="manage-deptos-modal" aria-hidden="true" role="dialog">
             <div class="profile-modal__panel" style="max-width: 480px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--profile-line); padding-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; border-bottom: 1px solid var(--profile-line); padding-bottom: 12px; gap: 8px;">
                     <h3 style="margin: 0; font-size: 1.1rem; font-weight: 800; color: var(--profile-ink);"><i class="fas fa-sitemap" style="color: var(--profile-primary); margin-right: 8px;"></i> Gestionar Departamentos</h3>
-                    <button type="button" data-close-manage-deptos style="background: none; border: none; font-size: 1.2rem; color: #94a3b8; cursor: pointer;"><i class="fas fa-times"></i></button>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-personal-deptos" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
+                        <button type="button" data-close-manage-deptos style="background: none; border: none; font-size: 1.2rem; color: #94a3b8; cursor: pointer;"><i class="fas fa-times"></i></button>
+                    </div>
                 </div>
 
                 <!-- Formulario añadir -->
@@ -576,6 +585,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <!-- SCRIPT OFICIAL SELECT2 -->
     <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 
@@ -688,6 +698,29 @@
                 ultimaGradInput.addEventListener('input', function() {
                     setNextFrom(parseDate(ultimaGradInput.value), proximaGradInput);
                 });
+            }
+        })();
+
+        // LÓGICA PARA DESHABILITAR SELECTS DE TALLAS SI SE MARCA "SIN TALLAS"
+        (function() {
+            const sinTallasCheckbox = document.getElementById('sin_tallas');
+            const tallaFieldIds = ['camiseta', 'chaqueta', 'sudadera', 'pantalon', 'calzado', 'guantes', 'casco', 'gafas', 'bolsa_fod'];
+
+            const toggleTallasFields = () => {
+                if (!sinTallasCheckbox) return;
+                const disabled = sinTallasCheckbox.checked;
+                tallaFieldIds.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) {
+                        el.disabled = disabled;
+                        el.style.opacity = disabled ? '0.55' : '1';
+                    }
+                });
+            };
+
+            if (sinTallasCheckbox) {
+                sinTallasCheckbox.addEventListener('change', toggleTallasFields);
+                toggleTallasFields();
             }
         })();
 

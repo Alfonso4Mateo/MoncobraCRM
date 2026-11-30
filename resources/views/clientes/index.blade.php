@@ -23,11 +23,8 @@
                 <p>Administración y control de la cartera de empresas industriales.</p>
             </div>
             <div class="clientes-header-actions">
-                <button type="button" class="clientes-icon-btn" aria-label="Notificaciones">
-                    <i class="fas fa-bell"></i>
-                </button>
-                <button type="button" class="clientes-icon-btn" aria-label="Configuración">
-                    <i class="fas fa-cog"></i>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="clientes-index" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
                 </button>
                 @can('clientes.manage')
                 <a href="{{ route('clientes.create') }}" class="clientes-add-btn">
@@ -256,6 +253,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const deleteForm = document.getElementById('cliente-delete-form');

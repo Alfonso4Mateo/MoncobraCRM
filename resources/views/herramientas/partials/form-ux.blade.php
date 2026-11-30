@@ -75,6 +75,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         controls.querySelector('.ux-next').addEventListener('click', function () { if (validStep()) activate(active + 1); });
         controls.querySelector('.ux-back').addEventListener('click', function () { activate(active - 1); });
+        form.addEventListener('invalid', function (e) {
+            const targetPanel = e.target.closest('.ux-step-panel');
+            if (targetPanel) {
+                const targetIndex = panels.indexOf(targetPanel);
+                if (targetIndex !== -1 && targetIndex !== active) {
+                    activate(targetIndex);
+                    setTimeout(() => e.target.reportValidity(), 30);
+                }
+            }
+        }, true);
         activate(0);
     });
 });

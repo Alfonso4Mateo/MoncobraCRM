@@ -16,6 +16,10 @@
                 <p class="proyecto-edit-subtitle">Añade un nuevo proyecto con la misma estructura visual del módulo.</p>
             </div>
             <div class="proyecto-edit-header-actions">
+                <button type="button" class="btn-back-proyecto-edit js-start-erp-tour" data-tour="proyecto-create" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i>
+                    ¿Cómo funciona?
+                </button>
                 <a href="{{ route('herramientas.proyectos.index') }}" class="btn-back-proyecto-edit">
                     <i class="fas fa-arrow-left"></i>
                     Volver al listado
@@ -111,4 +115,8 @@
             </div>
         </form>
     </div>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

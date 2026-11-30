@@ -11,9 +11,14 @@
 
 @section('content')
     <section class="clases-create-page">
-        <section class="clases-create-head">
-            <h1>Crear Nueva Clase</h1>
-            <p>Define una nueva categoría para clasificar los items del inventario del proyecto.</p>
+        <section class="clases-create-head d-flex flex-wrap justify-content-between align-items-start" style="gap:10px;">
+            <div>
+                <h1>Crear Nueva Clase</h1>
+                <p>Define una nueva categoría para clasificar los items del inventario del proyecto.</p>
+            </div>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="clases-create" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
         </section>
 
         <div class="clases-create-shell">
@@ -93,4 +98,8 @@
             </article>
         </section>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

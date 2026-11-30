@@ -36,7 +36,7 @@ class PedidoController extends Controller
         'facturado_parcial' => 'Facturado parcial',
     ];
 
-    private const PRESUPUESTO_ESTADOS_PEDIDO = ['pendiente', 'pedido_pendiente'];
+    private const PRESUPUESTO_ESTADOS_PEDIDO = ['pendiente', 'pedido_pendiente', 'aceptado'];
 
     /**
      * Create a new controller instance.
@@ -69,9 +69,6 @@ class PedidoController extends Controller
 
         $pedidosQuery = PedidoCliente::query()
            ->with(['cliente', 'presupuesto', 'albaran', 'albaranesPivot', 'bolsaGlobal'])
-            ->withCount('albaranes as ui_albaranes_count')
-            ->withCount('facturacionesManuales as facturaciones_manuales_count')
-            ->withSum('facturacionesManuales as facturaciones_sum', 'importe')
             ->where('proyecto_id', $proyectoId);
 
         if ($search !== '') {
@@ -166,25 +163,26 @@ class PedidoController extends Controller
             ->where(function ($query) {
                 $query->whereNull('albaran_id')->orWhere('albaran_id', 0);
             })
+            ->whereDoesntHave('albaranesPivot')
+            ->whereDoesntHave('albaranes')
             ->where(function ($query) {
                 $query->whereNull('estado')->orWhere('estado', 'pendiente');
             })
             ->count();
 
         $inicioMesActual = now()->copy()->startOfMonth();
+        $finMesActual = now()->copy()->endOfMonth();
         $inicioMesAnterior = now()->copy()->subMonthNoOverflow()->startOfMonth();
-        $finMesAnterior = now()->copy()->startOfMonth()->subDay();
+        $finMesAnterior = now()->copy()->subMonthNoOverflow()->endOfMonth();
 
-        $facturacionMensual = (float) (clone $baseStatsQuery)
-            ->whereBetween('fecha_pedido', [$inicioMesActual, now()])
-            ->sum('total');
-
-        $facturacionMesAnterior = (float) (clone $baseStatsQuery)
-            ->whereBetween('fecha_pedido', [$inicioMesAnterior, $finMesAnterior])
+        $facturacionMensual = (float) AlbaranCliente::query()
+            ->where('proyecto_id', $proyectoId)
+            ->where('estado', 'facturado')
+            ->whereBetween('fecha', [$inicioMesActual, $finMesActual])
             ->sum('total');
 
         $variacionPedidos = (clone $baseStatsQuery)
-            ->whereBetween('fecha_pedido', [$inicioMesActual, now()])
+            ->whereBetween('fecha_pedido', [$inicioMesActual, $finMesActual])
             ->count();
 
         $variacionPedidosAnterior = (clone $baseStatsQuery)
@@ -201,21 +199,8 @@ class PedidoController extends Controller
 
         $albaranesQuery = AlbaranCliente::query()->where('proyecto_id', $proyectoId);
         $albaranesPendientesRelacionados = (clone $albaranesQuery)
-            ->whereNotNull('pedido_cliente')
             ->where('estado', 'pendiente')
             ->count();
-
-        $presupuestos = Presupuesto::query()
-            ->where('proyecto_id', $proyectoId)
-            ->get(['id', 'numero'])
-            ->keyBy('id');
-
-        $numerosPedido = $pedidos->getCollection()
-            ->pluck('numero_pedido')
-            ->filter()
-            ->map(fn ($item) => trim((string) $item))
-            ->unique()
-            ->values();
 
         $pedidos->getCollection()->transform(function (PedidoCliente $pedido) {
             $pedido->ui_estado = $pedido->estado ?: 'pendiente';
@@ -253,7 +238,6 @@ class PedidoController extends Controller
             'pendientesAlbaran' => $pendientesAlbaran,
             'albaranesPendientesRelacionados' => $albaranesPendientesRelacionados,
             'facturacionMensual' => $facturacionMensual,
-            'facturacionMesAnterior' => $facturacionMesAnterior,
             'variacionPedidosPorcentaje' => $variacionPedidosPorcentaje,
             'metaFacturacion' => $metaFacturacion,
             'porcentajeMeta' => $porcentajeMeta,
@@ -331,7 +315,11 @@ class PedidoController extends Controller
         $totalPedido = $baseImponible;
 
         $presupuestosParaPedido = $presupuestos->map(function (Presupuesto $presupuesto) {
-            $lineas = is_array($presupuesto->lista_articulos) ? $presupuesto->lista_articulos : [];
+            $rawLineas = $presupuesto->lista_articulos;
+            if (is_string($rawLineas)) {
+                $rawLineas = json_decode($rawLineas, true);
+            }
+            $lineas = is_array($rawLineas) ? array_values($rawLineas) : [];
 
             return [
                 'id' => $presupuesto->id,
@@ -344,20 +332,16 @@ class PedidoController extends Controller
             ];
         })->values()->all();
 
-        $pedidoCliente = null;
         $bolsasParaPedido = Bolsa::query()
             ->with(['partidas.albaranesPivot'])
             ->where('proyecto_id', $proyectoId)
             ->orderByDesc('fecha')
             ->get(['id', 'id_cliente', 'numero', 'tipo_bolsa', 'total'])
-            ->map(function (Bolsa $bolsa) use ($pedidoCliente) {
+            ->map(function (Bolsa $bolsa) {
                 $esAbierta = (float) $bolsa->total <= 0;
 
                 // Comprometido real: para partidas con techo tomamos el mayor entre su techo y lo consumido; para abiertas, lo consumido
-                $dineroComprometido = $bolsa->partidas->sum(function (PedidoCliente $p) use ($pedidoCliente) {
-                    if (isset($pedidoCliente) && (int) $p->id === (int) $pedidoCliente->id) {
-                        return 0.0;
-                    }
+                $dineroComprometido = $bolsa->partidas->sum(function (PedidoCliente $p) {
                     return max((float) $p->total, $p->importeConsumido());
                 });
 
@@ -469,8 +453,9 @@ class PedidoController extends Controller
             'archivo_documento' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:10240'],
         ]);
 
-        $bolsa = (bool) ($validated['bolsa'] ?? false);
-        $bolsaGlobalId = $bolsa ? ($validated['bolsa_id'] ?? null) : null;
+        // El modo bolsa en pedidos está desactivado: las bolsas se gestionan en su módulo propio.
+        $bolsa = false;
+        $bolsaGlobalId = null;
 
         $clienteValido = Cliente::query()
             ->where('proyecto_id', $proyectoId)
@@ -526,6 +511,11 @@ class PedidoController extends Controller
                 $l['medida'] = $l['medida'] ?? 'und';
                 $l['medida'] = $l['medida'] ?: 'und';
                 $l['unidad'] = $l['medida'];
+                $modoConsumo = ($l['modo_consumo'] ?? 'cantidad') === 'importe' ? 'importe' : 'cantidad';
+                $l['modo_consumo'] = $modoConsumo;
+                if ($modoConsumo === 'importe') {
+                    $l['cantidad'] = 1;
+                }
                 return $l;
             }, $normalizer->normalize($lineasFiltradas, false, true, false));
 
@@ -535,14 +525,20 @@ class PedidoController extends Controller
         // --- ESCUDO DE SEGURIDAD LÍMITE DE BOLSA ---
         if ($bolsa && $bolsaGlobalId) {
             $bolsaGlobal = Bolsa::with('partidas.albaranesPivot')->find($bolsaGlobalId);
-            if ($bolsaGlobal && $bolsaGlobal->total > 0) {
-                $dineroComprometido = $bolsaGlobal->partidas->sum(fn (PedidoCliente $p) => max((float) $p->total, $p->importeConsumido()));
-                $saldoLibreParaPartidas = max(0, (float) $bolsaGlobal->total - $dineroComprometido);
-
-                if ($total > $saldoLibreParaPartidas + 0.001) {
+            if ($bolsaGlobal) {
+                if ((int) $bolsaGlobal->id_cliente !== (int) $validated['id_cliente']) {
                     throw ValidationException::withMessages([
-                        'bolsa_id' => 'No hay capacidad suficiente. Límite restante para nuevas partidas: ' . number_format($saldoLibreParaPartidas, 2, ',', '.') . ' €'
+                        'bolsa_id' => 'La bolsa seleccionada no pertenece al cliente seleccionado.',
                     ]);
+                }
+                if ($bolsaGlobal->total > 0) {
+                    $saldoLibreParaPartidas = $bolsaGlobal->saldoDisponibleParaPartidas();
+
+                    if ($total > $saldoLibreParaPartidas + 0.001) {
+                        throw ValidationException::withMessages([
+                            'bolsa_id' => 'No hay capacidad suficiente. Límite restante para nuevas partidas: ' . number_format($saldoLibreParaPartidas, 2, ',', '.') . ' €'
+                        ]);
+                    }
                 }
             }
         }
@@ -557,6 +553,7 @@ class PedidoController extends Controller
         // --- PROTECCIÓN BACKEND CONTRA DOBLE CLICK ---
         $dobleEnvio = PedidoCliente::where('proyecto_id', $proyectoId)
             ->where('id_cliente', $validated['id_cliente'])
+            ->where('numero_pedido', $validated['numero_pedido'])
             ->where('total', $total)
             ->where('created_at', '>=', Carbon::now()->subSeconds(10))
             ->first();
@@ -641,41 +638,6 @@ class PedidoController extends Controller
         }
 
         return redirect()->route('pedidos-clientes.index')->with('success', 'Pedido de cliente creado correctamente');
-    }
-
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
-    {
-        $this->authorize('pedidos.manage');
-
-        return view('pedidos.create', [
-            'titulo' => 'Crear Nuevo Pedido',
-            'breadcrumb' => 'Nuevo Pedido'
-        ]);
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request)
-    {
-        $this->authorize('pedidos.manage');
-    }
-
-    /**
-     * Display the specified resource.
-     */
-    public function show(string $id)
-    {
-        $this->authorize('pedidos.view');
-
-        return view('pedidos.show', [
-            'id' => $id,
-            'titulo' => 'Detalle del Pedido',
-            'breadcrumb' => 'Ver Pedido'
-        ]);
     }
 
     public function showCliente(PedidoCliente $pedidoCliente)
@@ -804,7 +766,11 @@ class PedidoController extends Controller
             }
         }
 
-        $lineas = $service->lineasDisponiblesPorPartida($pedidoCliente);
+        $excludeAlbaranId = (int) $request->query('albaran_id', 0) ?: null;
+        $lineas = $service->lineasDisponiblesPorPartida($pedidoCliente, $excludeAlbaranId);
+        $listaArticulos = !(bool) ($pedidoCliente->bolsa ?? false)
+            ? $this->normalizePedidoLineas(is_array($pedidoCliente->lista_articulos) ? $pedidoCliente->lista_articulos : [])
+            : [];
 
         return response()->json([
             'id' => $pedidoCliente->id,
@@ -812,6 +778,7 @@ class PedidoController extends Controller
             'bolsa' => (bool) ($pedidoCliente->bolsa ?? false),
             'bolsa_id' => $pedidoCliente->bolsa_id,
             'lineas' => $lineas,
+            'lista_articulos' => $listaArticulos,
         ]);
     }
 
@@ -827,12 +794,23 @@ class PedidoController extends Controller
             'lineas.*.precio_unitario' => ['nullable', 'numeric', 'min:0', 'max:' . self::MAX_PRECIO],
             'lineas.*.precio' => ['nullable', 'numeric', 'min:0', 'max:' . self::MAX_PRECIO],
             'lineas.*.margen' => ['nullable', 'numeric', 'min:0', 'max:' . self::MAX_MARGEN],
+            'lineas.*.modo_consumo' => ['nullable', 'string', 'in:cantidad,importe'],
         ])->validate();
     }
 
     private function normalizePedidoLineas(array $lineas): array
     {
-        return (new \App\Services\DocumentLineNormalizer())->normalize($lineas);
+        $normalized = (new \App\Services\DocumentLineNormalizer())->normalize($lineas);
+
+        return array_map(function (array $linea) {
+            $modoConsumo = ($linea['modo_consumo'] ?? 'cantidad') === 'importe' ? 'importe' : 'cantidad';
+            $linea['modo_consumo'] = $modoConsumo;
+            if ($modoConsumo === 'importe') {
+                $linea['cantidad'] = 1;
+            }
+
+            return $linea;
+        }, $normalized);
     }
 
     public function albaranesCliente(PedidoCliente $pedidoCliente)
@@ -924,7 +902,7 @@ class PedidoController extends Controller
             abort(404);
         }
 
-        $presupuestoEstadosPermitidos = ['pendiente' , 'aceptado' , 'parcial' , 'pendiente pedido'];
+        $presupuestoEstadosPermitidos = ['pendiente', 'aceptado', 'parcial', 'pedido_pendiente'];
         $centrosCoste = \App\Models\CentroCoste::orderBy('codigo')->get();
 
         $clientes = Cliente::query()
@@ -956,7 +934,11 @@ class PedidoController extends Controller
         }
 
         $presupuestosParaPedido = $presupuestos->map(function (Presupuesto $presupuesto) {
-            $lineas = is_array($presupuesto->lista_articulos) ? $presupuesto->lista_articulos : [];
+            $rawLineas = $presupuesto->lista_articulos;
+            if (is_string($rawLineas)) {
+                $rawLineas = json_decode($rawLineas, true);
+            }
+            $lineas = is_array($rawLineas) ? array_values($rawLineas) : [];
 
             return [
                 'id' => $presupuesto->id,
@@ -976,16 +958,7 @@ class PedidoController extends Controller
             ->get(['id', 'id_cliente', 'numero', 'tipo_bolsa', 'total'])
             ->map(function (Bolsa $bolsa) use ($pedidoCliente) {
                 $esAbierta = (float) $bolsa->total <= 0;
-
-                // Comprometido real: para partidas con techo tomamos el mayor entre su techo y lo consumido; para abiertas, lo consumido
-                $dineroComprometido = $bolsa->partidas->sum(function (PedidoCliente $p) use ($pedidoCliente) {
-                    if (isset($pedidoCliente) && (int) $p->id === (int) $pedidoCliente->id) {
-                        return 0.0;
-                    }
-                    return max((float) $p->total, $p->importeConsumido());
-                });
-
-                $saldoDisponible = $esAbierta ? 0.0 : max(0, (float) $bolsa->total - $dineroComprometido);
+                $saldoDisponible = $bolsa->saldoDisponibleParaPartidas((int) $pedidoCliente->id);
 
                 $saldoTexto = $esAbierta
                     ? 'Bolsa Abierta (Sin límite)'
@@ -1069,7 +1042,7 @@ class PedidoController extends Controller
                     $query->where('proyecto_id', $proyectoId);
                 }),
             ],
-            'estado' => 'nullable|string|max:30',
+            'estado' => ['nullable', Rule::in(['pendiente', 'comprometido', 'facturado', 'facturado_parcial'])],
             'bolsa' => 'nullable|boolean',
             'bolsa_id' => [
                 'nullable',
@@ -1082,13 +1055,9 @@ class PedidoController extends Controller
             'eliminar_archivo' => ['nullable', 'boolean'],
         ]);
 
-        $bolsa = (bool) ($validated['bolsa'] ?? false);
-        $bolsaGlobalId = $bolsa ? ($validated['bolsa_id'] ?? null) : null;
-
-        $clienteValido = Cliente::query()
-            ->where('proyecto_id', $proyectoId)
-            ->where('id', $validated['id_cliente'])
-            ->exists();
+        // El modo bolsa en pedidos está desactivado: las bolsas se gestionan en su módulo propio.
+        $bolsa = false;
+        $bolsaGlobalId = null;
 
         $presupuestoId = $validated['presupuesto_id'] ?? null;
         if ($presupuestoId !== null) {
@@ -1101,6 +1070,12 @@ class PedidoController extends Controller
                 $validated['id_cliente'] = (int) $presupuesto->cliente_id;
             }
         }
+
+        $clienteValido = Cliente::query()
+            ->where('proyecto_id', $proyectoId)
+            ->whereNull('deleted_at')
+            ->where('id', $validated['id_cliente'])
+            ->exists();
 
         if (!$clienteValido) {
             abort(404);
@@ -1133,6 +1108,11 @@ class PedidoController extends Controller
                 $l['medida'] = $l['medida'] ?? 'und';
                 $l['medida'] = $l['medida'] ?: 'und';
                 $l['unidad'] = $l['medida'];
+                $modoConsumo = ($l['modo_consumo'] ?? 'cantidad') === 'importe' ? 'importe' : 'cantidad';
+                $l['modo_consumo'] = $modoConsumo;
+                if ($modoConsumo === 'importe') {
+                    $l['cantidad'] = 1;
+                }
                 return $l;
             }, $normalizer->normalize($lineasFiltradas, false, true, true));
 
@@ -1141,17 +1121,20 @@ class PedidoController extends Controller
 
         if ($bolsa && $bolsaGlobalId) {
             $bolsaGlobal = Bolsa::with('partidas.albaranesPivot')->find($bolsaGlobalId);
-            if ($bolsaGlobal && $bolsaGlobal->total > 0) {
-                $dineroComprometidoOtras = $bolsaGlobal->partidas
-                    ->reject(fn (PedidoCliente $p) => (int) $p->id === (int) $pedidoCliente->id)
-                    ->sum(fn (PedidoCliente $p) => max((float) $p->total, $p->importeConsumido()));
-
-                $limiteReal = max(0, (float) $bolsaGlobal->total - $dineroComprometidoOtras);
-
-                if ($total > $limiteReal + 0.001) {
+            if ($bolsaGlobal) {
+                if ((int) $bolsaGlobal->id_cliente !== (int) $validated['id_cliente']) {
                     throw ValidationException::withMessages([
-                        'bolsa_id' => 'No hay capacidad suficiente. Límite restante para modificar esta partida: ' . number_format($limiteReal, 2, ',', '.') . ' €'
+                        'bolsa_id' => 'La bolsa seleccionada no pertenece al cliente seleccionado.',
                     ]);
+                }
+                if ($bolsaGlobal->total > 0) {
+                    $limiteReal = $bolsaGlobal->saldoDisponibleParaPartidas((int) $pedidoCliente->id);
+
+                    if ($total > $limiteReal + 0.001) {
+                        throw ValidationException::withMessages([
+                            'bolsa_id' => 'No hay capacidad suficiente. Límite restante para modificar esta partida: ' . number_format($limiteReal, 2, ',', '.') . ' €'
+                        ]);
+                    }
                 }
             }
         }
@@ -1221,7 +1204,7 @@ class PedidoController extends Controller
                     'archivo_pdf' => $archivoPdf,
                 ]);
 
-                if ($esPartidaAbierta) {
+                if ($esPartidaAbierta || !$bolsa) {
                     (new LineaBolsaService())->sincronizarLineasDePartida($pedidoCliente, []);
                 } elseif ($bolsa && !empty($lineasFiltradas)) {
                     (new LineaBolsaService())->sincronizarLineasDePartida($pedidoCliente, $lineas);
@@ -1295,14 +1278,6 @@ class PedidoController extends Controller
         return redirect()->back()->with('success', 'Estado de la partida actualizado a ' . (self::PEDIDO_CLIENTE_ESTADOS[$nuevoEstado] ?? $nuevoEstado) . '.');
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy(string $id)
-    {
-        $this->authorize('pedidos.delete');
-    }
-
     public function destroyCliente(Request $request, PedidoCliente $pedidoCliente)
     {
         $this->authorize('pedidos.delete');
@@ -1324,21 +1299,17 @@ class PedidoController extends Controller
             ->values();
 
         // LÓGICA DE BLOQUEO O LIBERACIÓN
-        if ($albaranesVinculados->isNotEmpty()) {
-            if ($pedidoCliente->bolsa) {
-                // Si es un pedido bolsa, simplemente liberamos los albaranes del pivote
-                // Dejando el dinero flotante nuevamente para otro pedido.
-            } else {
+        if ($albaranesVinculados->isNotEmpty() && ! $pedidoCliente->bolsa) {
                 // Si es un pedido normal, mantenemos el bloqueo estricto
                 return back()->with('error', 'Este pedido tiene ' . $albaranesVinculados->count() . ' albarán/es asignado/s y no puede ser borrado.');
-            }
         }
 
         if ($pedidoCliente->bolsa) {
-            $tieneConsumosActivos = \App\Models\AlbaranLineaPartida::query()
-                ->where('pedido_id', $pedidoCliente->id)
-                ->whereHas('albaran', fn ($query) => $query->whereNotIn('estado', ['cancelado', 'rechazado']))
-                ->exists()
+            $tieneConsumosActivos = $pedidoCliente->importeConsumido() > 0.001
+                || \App\Models\AlbaranLineaPartida::query()
+                    ->where('pedido_id', $pedidoCliente->id)
+                    ->whereHas('albaran', fn ($query) => $query->whereNotIn('estado', ['cancelado', 'rechazado']))
+                    ->exists()
                 || \App\Models\AlbaranPedidoLinea::query()
                     ->where('pedido_id', $pedidoCliente->id)
                     ->whereHas('albaran', fn ($query) => $query->whereNotIn('estado', ['cancelado', 'rechazado']))
@@ -1363,14 +1334,18 @@ class PedidoController extends Controller
                 ->delete();
 
             foreach (LineaBolsa::whereIn('id', $lineaIds)->get() as $linea) {
-                $objetivo = round((float) $linea->partidas()->sum('linea_partida.importe_asignado'), 2);
-                $disponible = round(max(0, $objetivo - $linea->importeConsumidoTotal()), 2);
-                $linea->update([
-                    'importe_objetivo' => $objetivo,
-                    'estado' => $disponible > 0.001
-                        ? LineaBolsa::ESTADO_ACTIVA
-                        : LineaBolsa::ESTADO_AGOTADA,
-                ]);
+                if ($linea->partidas()->count() === 0 && $linea->consumos()->count() === 0) {
+                    $linea->delete();
+                } else {
+                    $objetivo = round((float) $linea->partidas()->sum('linea_partida.importe_asignado'), 2);
+                    $disponible = round(max(0, $objetivo - $linea->importeConsumidoTotal()), 2);
+                    $linea->update([
+                        'importe_objetivo' => $objetivo,
+                        'estado' => $disponible > 0.001
+                            ? LineaBolsa::ESTADO_ACTIVA
+                            : LineaBolsa::ESTADO_AGOTADA,
+                    ]);
+                }
             }
 
             $presupuestoId = $pedidoCliente->presupuesto_id;
@@ -1572,36 +1547,87 @@ class PedidoController extends Controller
         return redirect()->back()->with('success', 'Descripción actualizada correctamente.');
     }
 
-    public function lineasMultiplesBolsas(Request $request)
+    /**
+     * Endpoint JSON para obtener los pedidos de un cliente con saldo disponible para imputación en albaranes.
+     */
+    public function pedidosClienteJson(Request $request, Cliente $cliente): \Illuminate\Http\JsonResponse
     {
-        $this->authorize('pedidos.view');
+        $this->authorize('albaranes.view');
         $proyectoId = $this->resolveActiveProyectoId($request);
 
-        $ids = $request->input('pedido_ids', []);
-        if (empty($ids)) {
-            return response()->json([]);
+        if ((int) $cliente->proyecto_id !== $proyectoId) {
+            return response()->json(['pedidos' => []]);
         }
 
-        $pedidos = PedidoCliente::where('proyecto_id', $proyectoId)
-            ->whereIn('id', $ids)
+        $albaranId = (int) $request->query('albaran_id', 0);
+
+        $pedidos = PedidoCliente::where('id_cliente', $cliente->id)
+            ->where('proyecto_id', $proyectoId)
+            ->whereNotIn('estado', ['cancelado', 'rechazado'])
+            ->with(['presupuesto:id,numero,titulo,lista_articulos', 'albaranesPivot', 'albaran'])
+            ->orderByDesc('fecha_pedido')
+            ->orderByDesc('id')
             ->get();
 
-        $service = new \App\Services\LineaBolsaService();
-        $resultado = [];
-
-        foreach ($pedidos as $pedido) {
-            // Migración al vuelo legacy -> V3 (igual que tienes en tu método original)
-            if ($pedido->bolsa && !$pedido->lineasBolsa()->exists() && !empty($pedido->lista_articulos)) {
-                $service->sincronizarLineasDePartida($pedido, $pedido->lista_articulos);
+        $resultado = $pedidos->map(function (PedidoCliente $pedido) use ($albaranId) {
+            $importePrevio = 0.0;
+            if ($albaranId > 0) {
+                $pivotAlbaran = $pedido->albaranesPivot->firstWhere('id', $albaranId);
+                if ($pivotAlbaran) {
+                    $imp = (float) ($pivotAlbaran->pivot->importe_imputado ?? 0);
+                    $importePrevio = $imp > 0.001 ? $imp : (float) $pivotAlbaran->total;
+                }
             }
 
-            $resultado[] = [
-                'pedido_id' => $pedido->id,
-                'numero_pedido' => $pedido->numero_pedido,
-                'lineas' => $service->lineasDisponiblesPorPartida($pedido),
-            ];
-        }
+            $disponibleActual = $pedido->pendienteFacturar();
+            $disponibleEditable = $albaranId > 0
+                ? $pedido->pendienteFacturar($albaranId)
+                : $disponibleActual;
 
-        return response()->json($resultado);
+            $rawLineas = is_array($pedido->lista_articulos) && count($pedido->lista_articulos) > 0
+                ? $pedido->lista_articulos
+                : (is_array($pedido->presupuesto?->lista_articulos) ? $pedido->presupuesto->lista_articulos : []);
+
+            $lineas = collect($rawLineas)
+                ->filter(fn ($l) => is_array($l))
+                ->map(function (array $l) {
+                    $cant = round((float) ($l['cantidad'] ?? 1), 2);
+                    $pu = round((float) ($l['precio_unitario'] ?? ($l['precio'] ?? 0)), 2);
+                    $margen = round((float) ($l['margen'] ?? 0), 2);
+                    $pConMargen = round($pu * (1 + ($margen / 100)), 2);
+                    $total = isset($l['total']) ? round((float) $l['total'], 2) : round($cant * $pConMargen, 2);
+
+                    return [
+                        'descripcion' => trim((string) ($l['descripcion'] ?? ($l['articulo'] ?? ''))),
+                        'medida' => trim((string) ($l['medida'] ?? ($l['unidad'] ?? 'ud'))),
+                        'cantidad' => $cant,
+                        'precio_unitario' => $pu,
+                        'margen' => $margen,
+                        'precio_con_margen' => $pConMargen,
+                        'total' => $total,
+                    ];
+                })
+                ->values()
+                ->all();
+
+            return [
+                'id' => $pedido->id,
+                'numero' => $pedido->numero_pedido ?: ('Pedido #' . $pedido->id),
+                'referencia_manual' => $pedido->referencia_manual,
+                'ot' => $pedido->ot,
+                'total' => (float) $pedido->total,
+                'disponible' => $disponibleActual,
+                'disponible_num' => $disponibleActual,
+                'importe_previo' => round($importePrevio, 2),
+                'disponible_editable' => $disponibleEditable,
+                'disponible_editable_num' => $disponibleEditable,
+                'presupuesto_numero' => $pedido->presupuesto?->numero,
+                'estado' => $pedido->estado,
+                'lista_articulos' => $lineas,
+            ];
+        })->values();
+
+        return response()->json(['pedidos' => $resultado]);
     }
+
 }

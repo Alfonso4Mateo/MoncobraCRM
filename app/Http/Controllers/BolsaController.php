@@ -156,7 +156,7 @@ class BolsaController extends Controller
             'id_cliente' => [
                 'required',
                 'integer',
-                Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)),
+                Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)->whereNull('deleted_at')),
             ],
             'numero' => 'nullable|string|max:80',
             'tipo_bolsa' => 'nullable|string|max:60',
@@ -185,7 +185,7 @@ class BolsaController extends Controller
             abort(404);
         }
 
-        $minimoPartidas = round((float) $bolsa->partidas()->sum('total'), 2);
+        $minimoPartidas = round((float) $bolsa->totalComprometidoPartidas(), 2);
         $clientes = Cliente::query()
             ->where('proyecto_id', $proyectoId)
             ->orderBy('empresa_nombre')
@@ -210,7 +210,7 @@ class BolsaController extends Controller
             'id_cliente' => [
                 'required',
                 'integer',
-                Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)),
+                Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)->whereNull('deleted_at')),
             ],
             'numero' => 'nullable|string|max:80',
             'tipo_bolsa' => 'nullable|string|max:60',
@@ -218,7 +218,7 @@ class BolsaController extends Controller
             'fecha' => 'nullable|date',
         ]);
 
-        $sumaPartidas = round((float) $bolsa->partidas()->sum('total'), 2);
+        $sumaPartidas = round((float) $bolsa->totalComprometidoPartidas(), 2);
         $nuevoTotal = (float) $validated['total'];
         if ($sumaPartidas > 0 && $nuevoTotal > 0 && $nuevoTotal < $sumaPartidas - 0.001) {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -342,11 +342,13 @@ class BolsaController extends Controller
         $proyectoId = $this->resolveActiveProyectoId($request);
         if ((int) $linea->proyecto_id !== $proyectoId) { abort(404); }
 
+        $excludeAlbaranId = (int) $request->query('albaran_id', 0) ?: null;
+
         return response()->json([
             'linea_id' => $linea->id,
             'modo_consumo' => $linea->modo_consumo,
-            'importe_disponible' => $linea->importeDisponible(),
-            'partidas' => (new LineaBolsaService())->desglosePorPartida($linea),
+            'importe_disponible' => $linea->importeDisponible($excludeAlbaranId),
+            'partidas' => (new LineaBolsaService())->desglosePorPartida($linea, $excludeAlbaranId),
         ]);
     }
 }

@@ -9,9 +9,14 @@
             <h1>Auditoría de Cambios</h1>
             <p>Trazabilidad total: descubre quién modificó cada registro, a qué hora y qué datos exactos alteró.</p>
         </div>
-        <div class="audit-stats">
-            <strong>{{ $activities->total() }}</strong>
-            <span>Eventos registrados</span>
+        <div class="d-flex flex-wrap align-items-center" style="gap:12px;">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="activity-log-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <div class="audit-stats">
+                <strong>{{ $activities->total() }}</strong>
+                <span>Eventos registrados</span>
+            </div>
         </div>
     </div>
 @stop
@@ -383,6 +388,7 @@
 @stop
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <!-- CSS de Flatpickr -->
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
     

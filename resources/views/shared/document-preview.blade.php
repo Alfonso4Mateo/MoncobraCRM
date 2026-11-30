@@ -112,6 +112,10 @@
         <div class="{{ $previewPrefix }}-preview-actions">
             {!! $toolbarExtras !!}
             @if ($showDefaultActions)
+                <button type="button" class="{{ $previewPrefix }}-preview-btn js-start-erp-tour" data-tour="document-preview" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle" aria-hidden="true"></i>
+                    ¿Cómo funciona?
+                </button>
                 <a href="{{ $pdfUrl }}" class="{{ $previewPrefix }}-preview-btn {{ $previewPrefix }}-preview-btn--solid" target="_blank" rel="noopener">
                     <i class="fas fa-file-pdf" aria-hidden="true"></i>
                     {{ $openLabel }}
@@ -170,4 +174,8 @@
             }
         }
     </script>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

@@ -48,7 +48,7 @@ class EquiposController extends Controller
 
     public function index(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $query = EquipoInformatico::with('ubicacion')
             ->where('activo', true)
@@ -87,11 +87,16 @@ class EquiposController extends Controller
 
         $items = $query->latest()->paginate(12)->withQueryString();
         $base = EquipoInformatico::where('activo', true)->where('proyecto_id', $proyectoActivoId);
+        $hoy = now()->toDateString();
         $stats = [
             'total' => (clone $base)->count(),
             'operativos' => (clone $base)->whereIn('estado', ['operativo', 'asignado'])->count(),
             'mantenimiento' => (clone $base)->whereIn('estado', ['mantenimiento', 'reparacion'])->count(),
-            'alertas' => (clone $base)->whereIn('estado', ['mantenimiento', 'reparacion'])->count(),
+            'alertas' => (clone $base)->where(function ($q) use ($hoy) {
+                $q->whereIn('estado', ['mantenimiento', 'reparacion'])
+                    ->orWhereDate('soporte_hasta', '<', $hoy)
+                    ->orWhereDate('fecha_mantenimiento', '<', $hoy);
+            })->count(),
         ];
 
         return view('herramientas.equipos.index', [
@@ -107,7 +112,7 @@ class EquiposController extends Controller
 
     public function create(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         return view('herramientas.equipos.form', [
             'ubicaciones' => Ubicacion::orderBy('nombre')->get(),
@@ -199,6 +204,14 @@ class EquiposController extends Controller
             $data['imagen'] = $request->file('imagen')->store('equipos', 'public');
         }
 
+        if (($data['estado'] ?? '') === 'operativo') {
+            $data['dias_estimados_baja'] = null;
+            $data['fecha_baja'] = null;
+            if (empty($data['personal_id'])) {
+                $data['responsable'] = null;
+            }
+        }
+
         $equipo->update($data);
         return redirect()->route('equipos.show', $equipo)->with('success', 'Equipo actualizado correctamente.');
     }
@@ -206,6 +219,10 @@ class EquiposController extends Controller
     public function destroy(EquipoInformatico $equipo)
     {
         $this->authorizeActivoProyecto($equipo);
+
+        if ($equipo->estado === 'asignado') {
+            return back()->with('error', 'No se puede archivar un equipo actualmente asignado. Devuélvelo primero a Operativo/Disponible.');
+        }
 
         $equipo->update(['activo' => false]);
         $equipo->delete();
@@ -236,10 +253,11 @@ class EquiposController extends Controller
             $query->where('clase', (string) $request->string('clase'));
         }
         if ($request->filled('alerta')) {
+            $hoy = now()->toDateString();
             if ($request->alerta === 'obsoleto') {
-                $query->whereDate('soporte_hasta', '<', now());
+                $query->whereDate('soporte_hasta', '<', $hoy);
             } elseif ($request->alerta === 'mantenimiento') {
-                $query->whereDate('fecha_mantenimiento', '<', now());
+                $query->whereDate('fecha_mantenimiento', '<', $hoy);
             }
         }
     }

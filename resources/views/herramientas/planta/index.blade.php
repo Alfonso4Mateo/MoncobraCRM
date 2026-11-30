@@ -10,6 +10,7 @@
             <p>Control de custodia, trazabilidad operativa, ciclos de mantenimiento y estado de equipos.</p>
         </div>
         <div class="plant-actions">
+            <button type="button" class="plant-btn plant-btn-soft js-start-erp-tour" data-tour="planta-index" title="Guía interactiva paso a paso"><i class="fas fa-question-circle"></i> ¿Cómo funciona?</button>
             <a class="plant-btn plant-btn-soft" href="{{ route('herramientas.index', array_merge(request()->query(), ['export' => 'csv'])) }}"><i class="fas fa-file-signature"></i> Exportar datos</a>
             <button type="button" class="plant-btn plant-btn-soft" data-toggle="modal" data-target="#modalImportarPlanta">
                 <i class="fas fa-file-upload"></i> Importar CSV
@@ -18,14 +19,6 @@
         </div>
     </div>
 @stop
-
-@push('js')
-    <script>
-        document.querySelectorAll('.plant-footer a').forEach(function(link){
-            if(link.querySelector('.fa-eye')) link.href = link.href.replace(/\/editar$/, '');
-        });
-    </script>
-@endpush
 
 @section('content')
 @include('herramientas.partials.architectural-ledger')
@@ -451,6 +444,9 @@
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title" id="modalImportarPlantaLabel">Importar maquinaria desde CSV</h5>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-planta-importar" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
                     <span aria-hidden="true">&times;</span>
                 </button>
@@ -494,7 +490,12 @@
 <!-- Modal de Cambio Rápido de Estado -->
 <div id="quick-state-modal" class="detail-modal" onclick="closeQuickStateModal()">
     <div class="detail-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px;">Cambio de estado en planta</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0;">Cambio de estado en planta</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-quick-state" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 20px;">
             La máquina pasará a estado: <strong id="new-state-label" style="color: #191c1e;">...</strong>
         </p>
@@ -526,7 +527,12 @@
 <!-- Modal de Asignación Rápida a Obra -->
 <div id="quick-assign-modal" class="detail-modal" onclick="closeQuickAssignModal()">
     <div class="detail-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px;">Asignar / Trasladar maquinaria</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0;">Asignar / Trasladar maquinaria</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-quick-assign" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 20px;">
             Asignando el equipo: <strong id="assign-equip-name" style="color: #191c1e;">...</strong>
         </p>
@@ -622,3 +628,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

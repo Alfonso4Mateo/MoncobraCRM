@@ -117,6 +117,7 @@ class InventarioAccionController extends Controller
 
         $mov = InventarioMovimiento::query()
             ->where('proyecto_id', $proyectoId)
+            ->where('tipo', strtoupper($tipo))
             ->with(['almacenOrigen', 'almacenDestino', 'personal', 'usuario', 'lineas.variante.articulo'])
             ->findOrFail($id);
 
@@ -181,6 +182,7 @@ class InventarioAccionController extends Controller
         $mov = InventarioMovimiento::query()
             ->with(['lineas.variante.articulo.clase', 'almacenOrigen', 'almacenDestino', 'personal'])
             ->where('proyecto_id', $proyectoId)
+            ->where('tipo', strtoupper($tipo))
             ->findOrFail($id);
 
         if ($mov->estado === 'CANCELADO') {

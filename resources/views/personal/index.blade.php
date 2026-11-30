@@ -40,6 +40,10 @@
             </div>
 
             <div class="personal-hero-actions">
+            <button type="button" class="personal-action-btn personal-action-btn--soft js-start-erp-tour" data-tour="personal-index" style="margin-right:12px;" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle" aria-hidden="true"></i>
+                ¿Cómo funciona?
+            </button>
             
             @can('cursos.view')
                 <a href="{{ route('cursos.index') }}" class="personal-action-btn personal-action-btn--soft" style="margin-right:12px;">
@@ -147,16 +151,6 @@
                 <div id="personal-table-container">
                     @include('personal.partials.table', ['personals' => $personals])
                 </div>
-
-                <div class="personal-toolbar personal-toolbar-footer">
-                    <span class="personal-toolbar-label">Mostrando {{ $personals->firstItem() ?? 0 }} - {{ $personals->lastItem() ?? 0 }} de {{ number_format($personals->total(), 0, ',', '.') }} trabajadores</span>
-
-                    @if ($personals->hasPages())
-                        <div class="personal-pagination">
-                            {{ $personals->onEachSide(1)->links('pagination::bootstrap-4') }}
-                        </div>
-                    @endif
-                </div>
             </article>
 
             <section class="personal-footer-grid">
@@ -228,7 +222,12 @@
     @can('cursos.edit')
         <div class="bulk-modal" id="bulk-course-modal" aria-hidden="true" role="dialog" aria-modal="true">
             <div class="bulk-modal__panel">
-                <h2 class="bulk-modal__title">Asignar Curso Masivamente</h2>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                    <h2 class="bulk-modal__title" style="margin: 0;">Asignar Curso Masivamente</h2>
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-personal-bulk-curso" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                </div>
                 <p class="bulk-modal__text">
                     Vas a asignar este curso a <strong id="bulk-modal-count-text" style="color: var(--personal-primary); font-size: 1.1em;">0</strong> trabajadores seleccionados.
                 </p>
@@ -279,7 +278,12 @@
     @can('personal.bulk')
     <div class="bulk-modal" id="bulk-depto-modal" aria-hidden="true" role="dialog" aria-modal="true">
         <div class="bulk-modal__panel" style="max-width: 480px;">
-            <h2 class="bulk-modal__title">Cambiar Departamento</h2>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                <h2 class="bulk-modal__title" style="margin: 0;">Cambiar Departamento</h2>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-personal-bulk-depto" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
+            </div>
             <p class="bulk-modal__text">
                 Actualizando información para <strong id="bulk-depto-count-text" style="color: var(--personal-primary); font-size: 1.1em;">0</strong> trabajadores.
             </p>
@@ -312,11 +316,16 @@
     @canany(['personal.bulk', 'cursos.edit'])
     <div class="bulk-modal" id="bulk-selected-modal" aria-hidden="true" role="dialog" aria-modal="true">
         <div class="bulk-modal__panel" style="max-width: 500px;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; gap: 8px;">
                 <h2 class="bulk-modal__title" style="margin: 0;">Trabajadores en Selección</h2>
-                <button type="button" id="btn-clear-all-selected" style="background: #fee2e2; color: #b91c1c; border: none; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 0.75rem; cursor: pointer;">
-                    Limpiar todo
-                </button>
+                <div style="display: flex; align-items: center; gap: 6px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-personal-bulk-selected" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" id="btn-clear-all-selected" style="background: #fee2e2; color: #b91c1c; border: none; padding: 4px 10px; border-radius: 6px; font-weight: 800; font-size: 0.75rem; cursor: pointer;">
+                        Limpiar todo
+                    </button>
+                </div>
             </div>
             <p class="bulk-modal__text" style="margin-bottom: 16px;">
                 Puedes eliminar de la lista a quien desees sin necesidad de buscarlo en la tabla.
@@ -335,6 +344,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         (function() {
             // 1. Elementos DOM Generales y Contenedores

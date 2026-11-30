@@ -44,7 +44,7 @@ class PersonalController extends Controller
         $alertaNombre = (string) $request->input('alerta_nombre', 'any');
         $alertaNombre = in_array($alertaNombre, ['any', 'with', 'without'], true) ? $alertaNombre : 'any';
 
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $buildQuery = function () use ($query, $alertaNombre, $alertaLimite, $proyectoActivoId) {
             $personalQuery = Personal::query()
@@ -227,7 +227,7 @@ class PersonalController extends Controller
         $this->authorize('personal.create');
 
         $user = auth()->user();
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
         $personal = new Personal(['activo' => true]);
 
         $proyectos = ($user && $user->role === 'superadmin')
@@ -321,7 +321,7 @@ class PersonalController extends Controller
             'cursos' => fn ($query) => $query->orderBy('nombre'),
         ]);
 
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
         $cursosCatalogo = Curso::whereHas('proyectos', fn ($q) => $q->where('proyectos.id', $proyectoActivoId))
             ->orderBy('nombre')
             ->get();
@@ -331,6 +331,7 @@ class PersonalController extends Controller
 
         // 1. SALIDAS DEL NUEVO KARDEX (InventarioMovimiento)
         $movimientosKardex = InventarioMovimiento::query()
+            ->where('proyecto_id', $proyectoActivoId)
             ->where('personal_id', $personal->id)
             ->where('tipo', 'SALIDA')
             ->where('estado', 'REGISTRADO')
@@ -366,6 +367,9 @@ class PersonalController extends Controller
 
         // 2. SALIDAS LEGACY (SalidaStock)
         $salidasQuery = SalidaStock::query();
+        if (Schema::hasColumn((new SalidaStock())->getTable(), 'proyecto_id')) {
+            $salidasQuery->where('proyecto_id', $proyectoActivoId);
+        }
         if (Schema::hasColumn((new SalidaStock())->getTable(), 'personal_id')) {
             $salidasQuery->where(function ($query) use ($personal, $nombreNormalizado) {
                 $query->where('personal_id', $personal->id)
@@ -433,9 +437,9 @@ class PersonalController extends Controller
             ->all();
 
         $activosAsignados = collect([
-            'Equipos IT' => $this->assignedAssetsQuery(new EquipoInformatico(), 'responsable', $personal, $nombreNormalizado)->get(),
-            'Maquinaria de planta' => $this->assignedAssetsQuery(new HerramientaPlanta(), 'responsable', $personal, $nombreNormalizado)->get(),
-            'Aparatos calibrables' => $this->assignedAssetsQuery(new AparatoCalibrable(), 'responsable', $personal, $nombreNormalizado)->get(),
+            'Equipos IT' => $this->assignedAssetsQuery(new EquipoInformatico(), 'responsable', $personal, $nombreNormalizado, $proyectoActivoId)->get(),
+            'Maquinaria de planta' => $this->assignedAssetsQuery(new HerramientaPlanta(), 'responsable', $personal, $nombreNormalizado, $proyectoActivoId)->get(),
+            'Aparatos calibrables' => $this->assignedAssetsQuery(new AparatoCalibrable(), 'responsable', $personal, $nombreNormalizado, $proyectoActivoId)->get(),
         ]);
 
         $tallas = [
@@ -453,9 +457,9 @@ class PersonalController extends Controller
         return view('personal.show', compact('personal', 'historicoSalidas', 'tallas', 'cursosCatalogo', 'activosAsignados'));
     }
 
-    private function assignedAssetsQuery($model, string $legacyColumn, Personal $personal, string $nombreNormalizado)
+    private function assignedAssetsQuery($model, string $legacyColumn, Personal $personal, string $nombreNormalizado, int $proyectoActivoId)
     {
-        $query = $model::query();
+        $query = $model::query()->where('proyecto_id', $proyectoActivoId);
         if (Schema::hasColumn($model->getTable(), 'personal_id')) {
             return $query->where(function ($builder) use ($personal, $legacyColumn, $nombreNormalizado) {
                 $builder->where('personal_id', $personal->id)
@@ -472,7 +476,7 @@ class PersonalController extends Controller
         $this->authorizePersonalProyecto($personal);
 
         $user = auth()->user();
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $proyectos = ($user && $user->role === 'superadmin')
             ? Proyecto::orderBy('nombre')->get()
@@ -509,9 +513,13 @@ class PersonalController extends Controller
                 ->addMonths($meses)
                 ->format('Y-m-d');
 
-            if (!empty($validated['proxima_revision_medica']) && $validated['proxima_revision_medica'] !== $fechaCalculada) {
+            $puestoCambio = (int) ($validated['puesto_trabajo_id'] ?? 0) !== (int) ($personal->puesto_trabajo_id ?? 0);
+            $ultimaCambio = (string) ($validated['ultima_revision_medica'] ?? '') !== (string) optional($personal->ultima_revision_medica)->format('Y-m-d');
+            $proximaCambio = (string) ($validated['proxima_revision_medica'] ?? '') !== (string) optional($personal->proxima_revision_medica)->format('Y-m-d');
+
+            if ($proximaCambio && !empty($validated['proxima_revision_medica']) && $validated['proxima_revision_medica'] !== $fechaCalculada) {
                 $validated['revision_medica_manual'] = true;
-            } else {
+            } elseif ($puestoCambio || $ultimaCambio || !$personal->revision_medica_manual) {
                 $validated['proxima_revision_medica'] = $fechaCalculada;
                 $validated['revision_medica_manual'] = false;
             }
@@ -579,6 +587,25 @@ class PersonalController extends Controller
     {
         $this->authorize('personal.delete');
         $this->authorizePersonalProyecto($personal);
+
+        $tieneActivosAsignados = EquipoInformatico::where('personal_id', $personal->id)->where('estado', 'asignado')->exists()
+            || HerramientaPlanta::where('personal_id', $personal->id)->where('estado', 'asignado')->exists()
+            || AparatoCalibrable::where('personal_id', $personal->id)->where('estado', 'asignado')->exists();
+
+        if ($tieneActivosAsignados) {
+            return back()->with('error', 'No se puede eliminar al trabajador porque tiene equipos o herramientas asignados. Devuélvelos primero o dalo de baja.');
+        }
+
+        foreach (array_filter([$personal->documento_riesgos, $personal->documento_epi]) as $docPath) {
+            Storage::disk('public')->delete($docPath);
+        }
+
+        foreach ($personal->historialPrl as $hist) {
+            if (!empty($hist->archivo_path)) {
+                Storage::disk('public')->delete($hist->archivo_path);
+            }
+            $hist->delete();
+        }
 
         $personal->delete();
 
@@ -687,7 +714,7 @@ class PersonalController extends Controller
         $departamentosCatalogo = Departamento::orderBy('nombre')->get();
 
         $user = auth()->user();
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $personals = Personal::query()
             ->whereHas('proyectos', fn ($subQ) => $subQ->where('proyectos.id', $proyectoActivoId))
@@ -728,7 +755,10 @@ class PersonalController extends Controller
                 $q->where('sin_tallas', false);
             })
             ->when($departamentoFiltro !== 'todos', function ($q) use ($departamentoFiltro) {
-                $q->where('departamento', 'like', "%{$departamentoFiltro}%");
+                $q->where(function ($subQ) use ($departamentoFiltro) {
+                    $subQ->whereJsonContains('departamento', $departamentoFiltro)
+                        ->orWhere('departamento', $departamentoFiltro);
+                });
             })
             ->orderBy('name')
             ->get();
@@ -898,7 +928,10 @@ class PersonalController extends Controller
             'departamento'   => 'nullable|array',
             'departamento.*' => 'string|max:255',
             'puesto' => 'nullable|string|max:255',
-            'puesto_trabajo_id' => 'nullable|exists:puestos_trabajo,id',
+            'puesto_trabajo_id' => [
+                'nullable',
+                Rule::exists('puestos_trabajo', 'id')->where(fn ($q) => $q->where('proyecto_id', $this->resolveActiveProyectoId($request))),
+            ],
             'tipo_personal' => 'nullable|in:indefinido,temporal',
             'camiseta' => 'nullable|string|max:20',
             'chaqueta' => 'nullable|string|max:20',
@@ -1059,8 +1092,11 @@ class PersonalController extends Controller
                 })
                 ->get();
 
+            $departamentos = array_values(array_filter((array) ($validated['departamento'] ?? [])));
+            $departamentosNormalizados = $departamentos ?: null;
+
             foreach ($personals as $personal) {
-                $personal->departamento = $validated['departamento'] ?? null;
+                $personal->departamento = $departamentosNormalizados;
                 $personal->save();
             }
 
@@ -1119,7 +1155,7 @@ class PersonalController extends Controller
     {
         $this->authorize('personal.edit');
 
-        $proyectoId = $this->resolveProyectoForCorrelativo(request());
+        $proyectoId = $this->resolveActiveProyectoId(request());
         $puestos = Puesto::where('proyecto_id', $proyectoId)
             ->orderBy('nombre')
             ->get();

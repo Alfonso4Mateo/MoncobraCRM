@@ -15,7 +15,10 @@
         <h1>{{ $editing ? 'Editar ficha de equipo' : 'Registrar equipo informático' }}</h1>
         <p>Completa la ficha técnica para mantener el inventario IT trazable.</p>
     </div>
-    <a href="{{ route('equipos.index') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i>Volver al parque IT</a>
+    <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+        <button type="button" class="btn btn-light js-start-erp-tour" data-tour="equipos-form" title="Guía interactiva paso a paso"><i class="fas fa-question-circle mr-1"></i>¿Cómo funciona?</button>
+        <a href="{{ route('equipos.index') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i>Volver al parque IT</a>
+    </div>
 </div>
 @stop
 
@@ -243,3 +246,7 @@
 @include('herramientas.partials.modal-ubicacion')
 @include('herramientas.partials.modal-clase')
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

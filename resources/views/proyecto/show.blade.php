@@ -15,6 +15,10 @@
             <p class="proyecto-show-subtitle">Información completa del proyecto seleccionado.</p>
         </div>
         <div class="proyecto-show-actions">
+            <button type="button" class="btn-back-proyectos js-start-erp-tour" data-tour="proyecto-show" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i>
+                ¿Cómo funciona?
+            </button>
             <a href="{{ route('herramientas.proyectos.index') }}" class="btn-back-proyectos">
                 <i class="fas fa-arrow-left"></i>
                 Volver a Gestión Proyectos
@@ -166,6 +170,9 @@
                     @csrf
                     <div class="modal-header bg-primary text-white">
                         <h5 class="modal-title" id="modalAddUserLabel"><i class="fas fa-user-plus"></i> Asignar Usuario</h5>
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-proyecto-add-user" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
                         <button type="button" class="close text-white" data-dismiss="modal" aria-label="Cerrar">
                             <span aria-hidden="true">&times;</span>
                         </button>
@@ -197,4 +204,8 @@
             </div>
         </div>
     </div>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

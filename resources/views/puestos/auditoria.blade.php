@@ -68,6 +68,9 @@
                 <p>Matriz de cumplimiento de cursos obligatorios por trabajador.</p>
                 
                 <div class="mt-3 d-flex flex-wrap" style="gap: 10px;">
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-start-erp-tour" data-tour="puestos-auditoria" style="border-radius: 8px; font-weight: 700;" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
                     <a href="{{ route('puestos.index') }}" class="btn btn-sm btn-outline-secondary" style="border-radius: 8px; font-weight: 700;">
                         <i class="fas fa-arrow-left"></i> Volver
                     </a>
@@ -198,7 +201,12 @@
                     <h3 class="audit-modal-title" id="modal-curso-nombre">Nombre del Curso</h3>
                     <div class="audit-modal-subtitle" id="modal-trabajador-nombre">Nombre del Trabajador</div>
                 </div>
-                <button class="audit-modal-close" id="close-modal"><i class="fas fa-times"></i></button>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-puesto-auditoria-detalle" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button class="audit-modal-close" id="close-modal"><i class="fas fa-times"></i></button>
+                </div>
             </div>
             <div class="audit-modal-body">
                 <div class="audit-data-row">
@@ -226,6 +234,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const modal = document.getElementById('detail-modal');

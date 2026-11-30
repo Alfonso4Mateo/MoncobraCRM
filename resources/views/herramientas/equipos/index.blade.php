@@ -10,6 +10,7 @@
             <p>Control de hardware corporativo, trazabilidad de custodios, estado del equipo y ciclo de vida.</p>
         </div>
         <div class="it-header-actions">
+            <button type="button" class="it-btn it-btn-light js-start-erp-tour" data-tour="equipos-index" title="Guía interactiva paso a paso"><i class="fas fa-question-circle"></i> ¿Cómo funciona?</button>
             <a href="{{ route('equipos.index', array_merge(request()->query(), ['export' => 'csv'])) }}" class="it-btn it-btn-light"><i class="fas fa-file-export"></i> Exportar datos</a>
             <a href="{{ route('equipos.create') }}" class="it-btn it-btn-primary"><i class="fas fa-plus"></i> Registrar equipo</a>
         </div>
@@ -415,7 +416,12 @@
 <!-- Modal de Cambio Rápido de Estado -->
 <div id="quick-state-modal" class="detail-modal" onclick="closeQuickStateModal()">
     <div class="detail-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px;">Cambio de estado operativo</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0;">Cambio de estado operativo</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-quick-state" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 20px;">
             El equipo pasará a estado: <strong id="new-state-label" style="color: #191c1e;">...</strong>
         </p>
@@ -447,7 +453,12 @@
 <!-- Modal de Asignación Rápida IT -->
 <div id="quick-assign-modal" class="detail-modal" onclick="closeQuickAssignModal()">
     <div class="detail-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px;">Asignar / Reasignar equipo IT</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0;">Asignar / Reasignar equipo IT</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-quick-assign" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 20px;">
             Gestionando el equipo: <strong id="assign-equip-name" style="color: #191c1e;">...</strong>
         </p>
@@ -536,3 +547,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

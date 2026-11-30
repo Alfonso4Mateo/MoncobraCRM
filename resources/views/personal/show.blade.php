@@ -80,6 +80,9 @@
     <section class="profile-page">
         <header class="profile-hero">
             <div class="profile-hero-actions">
+                <button type="button" class="profile-action profile-action--soft js-start-erp-tour" data-tour="personal-show" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 @can('inventario.manage')
                     <a href="{{ route('inventario.salida.create', ['personal_id' => $personal->id]) }}" class="profile-action profile-action--soft">
                         <i class="fas fa-arrow-up-from-box"></i> Registrar Salida
@@ -705,9 +708,12 @@
                                                 @php
                                                     $item = $asignado['item'];
                                                     $tipo = $asignado['tipo'];
-                                                    $url = $tipo === 'Equipos IT' 
-                                                        ? (Route::has('equipos.show') ? route('equipos.show', $item) : '#')
-                                                        : '#';
+                                                    $url = match ($tipo) {
+                                                        'Equipos IT' => Route::has('equipos.show') ? route('equipos.show', $item) : '#',
+                                                        'Maquinaria de planta' => Route::has('herramientas.planta.show') ? route('herramientas.planta.show', $item) : '#',
+                                                        'Aparatos calibrables' => Route::has('calibrables.show') ? route('calibrables.show', $item) : '#',
+                                                        default => '#',
+                                                    };
                                                 @endphp
                                                 <tr>
                                                     <td>{{ $tipo }}</td>
@@ -874,6 +880,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         (function() {
             const openBtn = document.getElementById('open-delete-personal');
@@ -983,7 +990,9 @@
                                 window.location.href = url.toString();
                             }, 1200);
                         } else {
-                            alert('Error al asignar el curso. Es posible que el trabajador ya tenga este curso asignado.');
+                            const errorData = await response.json().catch(() => ({}));
+                            const firstError = errorData.errors ? Object.values(errorData.errors)[0][0] : null;
+                            alert(firstError || errorData.message || 'Error al asignar el curso.');
                             btn.innerHTML = originalText;
                             btn.style.backgroundColor = originalBg;
                             btn.disabled = false;

@@ -24,7 +24,7 @@ return new class extends Migration
             }
 
             if (!$hasEstado) {
-                $estadoColumn = $table->enum('estado', ['pendiente', 'aceptado', 'rechazado', 'pendiente pedido'])->default('pendiente');
+                $estadoColumn = $table->enum('estado', ['pendiente', 'aceptado', 'rechazado', 'pedido_pendiente'])->default('pendiente');
                 if ($hasTotal || Schema::hasColumn('presupuestos', 'total')) {
                     $estadoColumn->after('total');
                 } elseif ($hasOt) {

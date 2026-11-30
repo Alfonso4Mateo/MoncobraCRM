@@ -1,349 +1,448 @@
 @extends('adminlte::page')
 
-@section('title', 'Editar Albarán Cliente - MoncobraCRM')
-
-@section('content')
-    @php
-        $currentEstado = old('estado', $albaran->estado ?? 'pendiente');
-        $pedidoAsociado = $albaran->pedidosClientes->first();
-        $pedidoBolsa = (bool) ($pedidoAsociado?->bolsa ?? false);
-        $pedidoMode = $pedidoAsociado !== null;
-    @endphp
-
-    <section class="albaran-edit-ui" data-albaran-form data-form-mode="edit" data-pedido-mode="0" data-pedido-bolsa="{{ $pedidoBolsa ? '1' : '0' }}" data-initial-lineas='@json($albaran->lista_articulos ?? [])'>
-        <header class="albaran-edit-topbar">
-            <div>
-                <p class="breadcrumbs">Inicio <span>/</span> Editar Albarán Cliente</p>
-                <h1>Editar Albarán Cliente</h1>
-            </div>
-
-            <div class="top-actions">
-                @can('albaranes.download')
-                    <a href="{{ route('albaranes.pdf.file', $albaran) }}" class="icon-btn" title="PDF" target="_blank">
-                        <i class="far fa-file-pdf"></i>
-                    </a>
-                    <button type="button" class="icon-btn" title="Imprimir" onclick="window.print()">
-                        <i class="fas fa-print"></i>
-                    </button>
-                @endcan
-            </div>
-        </header>
-
-        @if (session('success'))
-            <div class="albaran-alert albaran-alert-success">
-                <i class="fas fa-check-circle" aria-hidden="true"></i>
-                {{ session('success') }}
-            </div>
-        @endif
-
-        @if (session('warning'))
-            <div class="albaranes-alert-warning" style="background-color: #fffbeb; color: #b45309; border: 1px solid #fcd34d; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-weight: 500; display: flex; align-items: center; gap: 8px;">
-                <i class="fas fa-exclamation-circle" aria-hidden="true"></i>
-                {{ session('warning') }}
-            </div>
-        @endif
-
-        @if ($errors->any())
-            <div class="albaran-alert albaran-alert-error">
-                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
-                <div>
-                    <strong>No se pudo guardar el albarán.</strong>
-                    <ul>
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            </div>
-        @endif
-
-        <form action="{{ route('albaranes.update', $albaran) }}" method="POST" class="layout-grid-form" id="form-albaran">
-            @csrf
-            @method('PUT')
-            <input type="hidden" name="return_to" value="{{ old('return_to', url()->previous()) }}">
-
-            <div class="layout-grid">
-                <main class="main-col">
-                    <section class="card-block">
-                        <h2>INFORMACIÓN DEL DOCUMENTO</h2>
-                        <div class="form-grid cols-3">
-                            <div class="field">
-                                <label for="documento">Documento</label>
-                                <input type="text" id="documento" name="documento" value="{{ old('documento', $albaran->documento ?? '') }}" required>
-                            </div>
-                            <div class="field">
-                                <label for="numero">Número</label>
-                                <input type="text" id="numero" name="numero" value="{{ old('numero', $albaran->numero ?? '') }}" required>
-                            </div>
-                            <div class="field">
-                                <label for="fecha">Fecha</label>
-                                <input type="date" id="fecha" name="fecha" value="{{ old('fecha', optional($albaran->fecha)->format('Y-m-d')) }}" required>
-                            </div>
-
-                            <div class="field">
-                                <label for="cliente_id">Cliente</label>
-                                <select id="cliente_id" name="cliente_id" required>
-                                    <option value="">Selecciona cliente...</option>
-                                    @foreach ($clientes as $cliente)
-                                        <option value="{{ $cliente->id }}" @selected((string) old('cliente_id', $albaran->cliente_id) === (string) $cliente->id)>
-                                            {{ $cliente->empresa_nombre }}
-                                        </option>
-                                    @endforeach
-                                </select>
-                            </div>
-                            
-                            <!-- Agrupamos OT y Pedido Cliente en las 2 columnas restantes de la fila -->
-                            <div class="span-2" style="display: flex; flex-direction: row; gap: 1rem;">
-                                <!-- Caja de OT (25% del espacio) -->
-                                <div class="field" style="flex: 0 0 25%; margin-bottom: 0;">
-                                    <label for="ot">CC (Centro de Coste)</label>
-                                    <input type="text" id="ot" name="ot" value="{{ old('ot', $albaran->ot ?? '') }}" list="cc_frecuentes" autocomplete="off" style="width: 100%;">
-                                    <datalist id="cc_frecuentes">
-                                        @foreach($centrosCoste ?? [] as $cc)
-                                            <option value="{{ $cc->etiqueta_completa }}">
-                                        @endforeach
-                                    </datalist>
-                                </div>
-
-                                @php
-                                    // Recuperamos las bolsas que ya tiene guardadas el albarán
-                                    $pedidosVinculados = old('pedidos_cliente', $albaran->pedidosClientes->pluck('numero_pedido')->toArray());
-                                    // Fallback para albaranes antiguos
-                                    if (empty($pedidosVinculados) && !empty($albaran->pedido_cliente)) {
-                                        $pedidosVinculados = [$albaran->pedido_cliente];
-                                    }
-                                @endphp
-                                
-                                <!-- Caja de Pedido Cliente (75% del espacio restante) -->
-                                <div class="field" style="flex: 1; margin-bottom: 0;">
-                                    <label for="pedido_cliente">Pedido cliente</label>
-                                    <select id="pedido_cliente" name="pedidos_cliente[]" multiple="multiple" data-placeholder="Selecciona una o varias partidas / pedidos..." style="width: 100%;">
-                                        @foreach ($pedidosClientes as $pedido)
-                                            @php
-                                                $clienteNombre = $pedido->cliente?->empresa_nombre ?: 'Sin cliente';
-                                                $otTexto = $pedido->ot ? ' | OT ' . $pedido->ot : '';
-                                                $consumidoTotal = $pedido->importeConsumido($albaran->id);
-                                                
-                                                // Desglose de facturado en firme y pendiente de facturar (comprometido en albarán)
-                                                $facturadoFirme = method_exists($pedido, 'importeFacturado')
-                                                    ? $pedido->importeFacturado($albaran->id)
-                                                    : 0.0;
-                                                
-                                                $pendienteComprometido = max(0.0, round($consumidoTotal - $facturadoFirme, 2));
-
-                                                $esBolsaGlobalAbierta = $pedido->bolsaGlobal && (float) $pedido->bolsaGlobal->total <= 0;
-                                                $esAbierta = $pedido->esPartidaAbierta() || $esBolsaGlobalAbierta;
-                                                
-                                                $disponible = $pedido->pendienteFacturar($albaran->id);
-
-                                                // Detectamos si la partida con techo ya no tiene saldo libre disponible
-                                                $sinSaldoDisponible = !$esAbierta && $disponible <= 0.001 && $consumidoTotal > 0.001;
-
-                                                $estadoVisual = $pedido->estado ?: 'pendiente';
-                                                if (!$esAbierta && $estadoVisual === 'comprometido') {
-                                                    $estadoVisual = $consumidoTotal > 0 ? 'facturado_parcial' : 'pendiente';
-                                                }
-                                                $estadoTag = strtoupper(str_replace('_', ' ', $estadoVisual));
-
-                                                if ($pedido->bolsa) {
-                                                    $macroRef = $pedido->bolsaGlobal ? ($pedido->bolsaGlobal->numero ?: '#' . $pedido->bolsaGlobal->id) : 'Suelta';
-                                                    $partidaRef = $pedido->numero_pedido ?: 'Sin número';
-                                                    
-                                                    // Información según la modalidad de bolsa
-                                                    if ($esAbierta) {
-                                                        $infoSaldo = "🔓 ABIERTA · Comprometido: " . number_format($consumidoTotal, 2, ',', '.') . " €";
-                                                    } elseif ($sinSaldoDisponible) {
-                                                        $infoSaldo = "⚠️ COPADA EN ALBARANES · Facturado: " . number_format($facturadoFirme, 2, ',', '.') . " € · Pendiente: " . number_format($pendienteComprometido, 2, ',', '.') . " € · Disp: 0,00 €";
-                                                    } else {
-                                                        $infoSaldo = "Facturado: " . number_format($facturadoFirme, 2, ',', '.') . " € · Pendiente: " . number_format($pendienteComprometido, 2, ',', '.') . " € · Disp: " . number_format($disponible, 2, ',', '.') . " €";
-                                                    }
-
-                                                    $pedidoLabel = "📦 Bolsa {$macroRef} | Partida {$partidaRef} ({$infoSaldo}) [{$estadoTag}] | {$clienteNombre}{$otTexto}";
-                                                } else {
-                                                    $pedidoRef = $pedido->numero_pedido ?: 'Pedido sin número';
-                                                    $pedidoLabel = "{$pedidoRef} (Facturado: " . number_format($facturadoFirme, 2, ',', '.') . " € · Pendiente: " . number_format($pendienteComprometido, 2, ',', '.') . " €) [{$estadoTag}] | {$clienteNombre}{$otTexto}";
-                                                }
-                                            @endphp
-                                            <option
-                                                value="{{ $pedido->numero_pedido }}"
-                                                data-pedido-id="{{ $pedido->id }}"
-                                                data-cliente-id="{{ $pedido->id_cliente }}"
-                                                data-ot="{{ $pedido->ot }}"
-                                                data-bolsa="{{ $pedido->bolsa ? '1' : '0' }}"
-                                                data-es-abierta="{{ $esAbierta ? '1' : '0' }}"
-                                                data-comprometido="{{ $consumidoTotal }}"
-                                                data-facturado="{{ $facturadoFirme }}"
-                                                data-pendiente="{{ $pendienteComprometido }}"
-                                                data-disponible="{{ $disponible }}"
-                                                @selected(is_array($pedidosVinculados) && in_array($pedido->numero_pedido, $pedidosVinculados))
-                                            >
-                                                {{ $pedidoLabel }}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                </div>
-                            </div>
-
-                            <div class="field span-2">
-                                <label for="titulo">Título</label>
-                                <input type="text" id="titulo" name="titulo" value="{{ old('titulo', $albaran->titulo ?? '') }}">
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="card-block">
-                        <h2>ARTÍCULOS</h2>
-                        <div class="line-row linea-input-row">
-                            <div class="field flex-6">
-                                <label for="linea_descripcion">Descripción</label>
-                                <textarea id="linea_descripcion" placeholder="Escriba el nombre del artículo..."></textarea>
-                            </div>
-                            
-                            <div class="field flex-compact">
-                                <label for="linea_cantidad">Cantidad</label>
-                                <input type="number" id="linea_cantidad" value="1" min="0" step="0.01">
-                            </div>
-                            <div class="field flex-compact">
-                                <label for="linea_medida">Medida</label>
-                                <input type="text" id="linea_medida" placeholder="u, kg, m...">
-                            </div>
-                            
-                            <div class="field flex-compact-lg">
-                                <label for="linea_precio">P. unitario</label>
-                                <input type="number" id="linea_precio" value="0.00" min="0" max="10000000" step="0.01">
-                            </div>
-                            <div class="field flex-compact">
-                                <label for="linea_margen">Margen (%)</label>
-                                <input type="number" id="linea_margen" value="0" min="0" step="0.01">
-                            </div>
-                            
-                            <button type="button" class="add-btn" id="btnAddLinea">+ Agregar</button>
-                        </div>
-                    </section>
-
-                    <section class="card-block empty-table">
-                        <div class="table-responsive">
-                            <table class="table lineas-table">
-                                <thead>
-                                    <tr>
-                                        <th>Línea</th>
-                                        <th>Descripción</th>
-                                        <th>Cantidad</th>
-                                        <th>Medida</th>
-                                        <th>P. unitario</th>
-                                        <th>Margen</th>
-                                        <th>Total</th>
-                                        <th>Acción</th>
-                                    </tr>
-                                </thead>
-                                <tbody id="lineasBody">
-                                    <tr>
-                                        <td colspan="9" class="lineas-empty">No hay líneas añadidas.</td>
-                                    </tr>
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
-
-                    <section class="card-block bottom-bar">
-                        <div class="field estado-field">
-                            <label for="estado">Estado</label>
-                            @php
-                                $estadosAlbaran = [
-                                    'pendiente' => 'Pendiente', 'recibido' => 'Recibido',
-                                    'facturado' => 'Facturado', 'facturado_parcial' => 'Facturado parcial',
-                                    'cancelado' => 'Cancelado',
-                                ];
-                            @endphp
-                            <select id="estado" name="estado">
-                                @foreach ($estadosAlbaran as $valor => $label)
-                                    <option value="{{ $valor }}" @selected($currentEstado === $valor)>{{ $label }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="total-box">
-                            <span>TOTAL ALBARÁN</span>
-                            <strong id="albaranTotalValue">{{ number_format((float) ($albaran->total ?? 0), 2, ',', '.') }} €</strong>
-                        </div>
-                    </section>
-                </main>
-
-                <aside class="side-col">
-                    <div class="side-card actions-row">
-                        <button type="button" id="btnEditLinea" class="side-btn neutral" disabled>
-                            <i class="far fa-edit"></i>
-                            Editar
-                        </button>
-                        <button type="button" id="btnDeleteLinea" class="side-btn danger" disabled>
-                            <i class="far fa-trash-alt"></i>
-                            Eliminar
-                        </button>
-                    </div>
-
-                    <div class="side-card actions-row">
-                        <button type="submit" class="side-btn primary">
-                            <i class="far fa-save"></i>
-                            Guardar
-                        </button>
-                        <a href="{{ route('albaranes.index') }}" class="side-btn neutral link-btn">
-                            <i class="fas fa-sign-out-alt"></i>
-                            Salir
-                        </a>
-                    </div>
-                </aside>
-            </div>
-
-            <input type="hidden" id="lineasJson" name="lineas_json" value="{{ old('lineas_json', json_encode($albaran->lista_articulos ?? [], JSON_UNESCAPED_UNICODE)) }}">
-        </form>
-    </section>
-@endsection
+@section('title', $titulo ?? 'Editar Albarán - FactuMon')
 
 @section('css')
-    <link href="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/css/tom-select.bootstrap4.min.css" rel="stylesheet">
-    
-    @vite(['resources/css/albaranes-edit.css'])
-    
+    @vite(['resources/css/presupuestos-create.css', 'resources/css/albaranes-form.css'])
     <style>
-        .ts-control {
-            border: 1px solid #d8e1ec !important;
-            border-radius: 0.5rem !important;
-            background: #f8fbff !important;
-            min-height: 2.15rem !important;
+        .albaran-items-grid-5 {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: 0.75rem;
+        }
+        .albaran-items-grid-5 .field-span-all {
+            grid-column: 1 / -1;
+        }
+        .albaran-targets-chips {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-top: 0.5rem;
+        }
+        .albaran-target-chip {
+            display: inline-flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            background: #eff6ff;
+            border: 1px solid #bfdbfe;
+            color: #1e3a8a;
+            border-radius: 8px;
+            padding: 0.45rem 0.75rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            max-width: 100%;
+        }
+        .albaran-target-chip > span {
+            white-space: nowrap;
+        }
+        .albaran-target-chip__order {
+            background: #1d4ed8;
+            color: #fff;
+            border-radius: 999px;
+            width: 20px;
+            height: 20px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.7rem;
+            font-weight: 800;
+            flex-shrink: 0;
+        }
+        .albaran-target-chip__charged {
+            color: #15803d;
+            font-weight: 800;
+        }
+        .albaran-target-chip__input {
+            width: 96px !important;
+            min-width: 96px !important;
+            flex: 0 0 96px;
+            height: 28px !important;
+            padding: 0 8px !important;
+            font-size: 0.8rem !important;
+            font-weight: 700;
+            color: #15803d !important;
+            text-align: right;
+            border: 1px solid #93c5fd !important;
+            border-radius: 6px !important;
+            background: #ffffff !important;
+        }
+        .albaran-target-chip__remove {
+            border: none;
+            background: transparent;
+            color: #dc2626;
+            font-weight: 800;
+            font-size: 1rem;
+            cursor: pointer;
+            padding: 0 4px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        @media (max-width: 767.98px) {
+            .albaran-items-grid-5 {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+        #albaran-lineas-table {
+            table-layout: auto;
+            width: 100%;
+        }
+        #albaran-lineas-table th,
+        #albaran-lineas-table td {
+            width: auto !important;
+            text-align: left !important;
+            vertical-align: middle;
+        }
+        #albaran-lineas-table th:nth-child(1),
+        #albaran-lineas-table td:nth-child(1) {
+            min-width: 240px;
+            width: 42% !important;
+        }
+        #albaran-lineas-table th:nth-child(2),
+        #albaran-lineas-table td:nth-child(2) {
+            width: 90px !important;
+        }
+        #albaran-lineas-table th:nth-child(3),
+        #albaran-lineas-table td:nth-child(3) {
+            width: 95px !important;
+        }
+        #albaran-lineas-table th:nth-child(4),
+        #albaran-lineas-table td:nth-child(4) {
+            width: 115px !important;
+        }
+        #albaran-lineas-table th:nth-child(5),
+        #albaran-lineas-table td:nth-child(5) {
+            width: 95px !important;
+        }
+        #albaran-lineas-table th:nth-child(6),
+        #albaran-lineas-table td:nth-child(6) {
+            width: 120px !important;
+        }
+        #albaran-lineas-table th:nth-child(7),
+        #albaran-lineas-table td:nth-child(7) {
+            width: 48px !important;
+            text-align: center !important;
         }
     </style>
 @endsection
 
+@section('content')
+<section class="presupuesto-create-ui">
+
+    @if ($errors->any())
+        <div class="alert alert-danger presupuesto-errors" role="alert">
+            <strong>No se pudo actualizar el albarán.</strong>
+            <ul>
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
+    <article class="presupuesto-card">
+        <header class="d-flex flex-wrap align-items-center justify-content-between" style="gap:10px;">
+            <div class="d-flex align-items-center" style="gap:10px;">
+                <i class="fas fa-truck-loading" aria-hidden="true"></i>
+                <h2 class="mb-0">Editar albarán · {{ $albaran->numero ?: ('ALB-' . $albaran->id) }}</h2>
+            </div>
+            <div class="d-flex align-items-center" style="gap:8px;">
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="albaranes-edit" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+                </button>
+                <a href="{{ route('albaranes.preview', $albaran) }}" class="crm-btn crm-btn--soft btn-sm">
+                    <i class="fas fa-file-pdf text-danger" aria-hidden="true"></i> Ver PDF
+                </a>
+                <a href="{{ route('albaranes.show', $albaran) }}" class="crm-btn crm-btn--soft btn-sm">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i> Volver
+                </a>
+            </div>
+        </header>
+
+        <form id="albaran-facturacion-form" action="{{ route('albaranes.update', $albaran) }}" method="POST" data-albaran-id="{{ $albaran->id }}" novalidate>
+            @csrf
+            @method('PUT')
+            <input type="hidden" id="albaran_importe_total" name="importe_total" value="{{ old('importe_total', $albaran->total) }}">
+
+            <div class="presupuesto-grid">
+                <div class="field-group">
+                    <label for="numero">Número de albarán</label>
+                    <input type="text" id="numero" value="{{ $albaran->numero }}" readonly>
+                </div>
+
+                <div class="field-group">
+                    <label for="fecha">Fecha de emisión <span class="text-danger">*</span></label>
+                    <input type="date" id="fecha" name="fecha" value="{{ old('fecha', $albaran->fecha ? $albaran->fecha->format('Y-m-d') : date('Y-m-d')) }}" class="@error('fecha') is-invalid @enderror" required>
+                </div>
+
+                <div class="field-group">
+                    <label for="albaran_cliente_id">Cliente <span class="text-danger">*</span></label>
+                    <select id="albaran_cliente_id" name="cliente_id" class="@error('cliente_id') is-invalid @enderror" required>
+                        @foreach($clientes as $cliente)
+                            <option value="{{ $cliente->id }}" {{ (string) old('cliente_id', $albaran->cliente_id) === (string) $cliente->id ? 'selected' : '' }}>
+                                {{ $cliente->empresa_nombre }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="field-group">
+                    <label for="estado">Estado</label>
+                    <select id="estado" name="estado" class="@error('estado') is-invalid @enderror">
+                        <option value="pendiente" {{ old('estado', $albaran->estado) === 'pendiente' ? 'selected' : '' }}>Pendiente</option>
+                        <option value="comprometido" {{ old('estado', $albaran->estado) === 'comprometido' ? 'selected' : '' }}>Comprometido</option>
+                        <option value="facturado" {{ old('estado', $albaran->estado) === 'facturado' ? 'selected' : '' }}>Facturado</option>
+                    </select>
+                </div>
+
+                <div class="field-group">
+                    <label for="ot">CC (Centro de Coste)</label>
+                    <input
+                        type="text"
+                        id="ot"
+                        name="ot"
+                        list="cc_frecuentes"
+                        value="{{ old('ot', $albaran->ot) }}"
+                        placeholder="Referencia CC"
+                        class="@error('ot') is-invalid @enderror"
+                        maxlength="255"
+                        autocomplete="off"
+                    >
+                    <datalist id="cc_frecuentes">
+                        @foreach($centrosCoste as $cc)
+                            <option value="{{ $cc->etiqueta_completa }}">
+                        @endforeach
+                    </datalist>
+                </div>
+
+                <div class="field-group">
+                    <label for="pedido_cliente">Nº de Pedido (Cliente)</label>
+                    <input
+                        type="text"
+                        id="pedido_cliente"
+                        name="pedido_cliente"
+                        value="{{ old('pedido_cliente', $albaran->pedido_cliente) }}"
+                        placeholder="Ej. PED-2026-001 (opcional)"
+                        class="@error('pedido_cliente') is-invalid @enderror"
+                        maxlength="255"
+                    >
+                </div>
+
+                <div class="field-group field-full">
+                    <label for="titulo">Título / Concepto del albarán</label>
+                    <input
+                        type="text"
+                        id="titulo"
+                        name="titulo"
+                        value="{{ old('titulo', $albaran->titulo) }}"
+                        placeholder="Ej: Certificación de trabajos realizados"
+                        class="@error('titulo') is-invalid @enderror"
+                        maxlength="255"
+                    >
+                </div>
+
+                <div class="field-group field-full">
+                    <label for="albaran-target-picker">Bolsas / Pedidos a imputar <span class="text-danger">*</span></label>
+                    <select id="albaran-target-picker">
+                        <option value="">-- Selecciona una bolsa o pedido para añadir --</option>
+                    </select>
+                    <small class="pdf-help">El importe total de las líneas se cargará automáticamente en el orden en que añadas las bolsas o pedidos, y puedes ajustar cada importe manualmente.</small>
+                    <div id="albaran-selected-targets" class="albaran-targets-chips"></div>
+                    <div id="imputaciones-rows-container" class="d-none"></div>
+                    <div id="imputaciones-status-box" class="mt-2"></div>
+                </div>
+            </div>
+
+            {{-- ARTÍCULOS / LÍNEAS A FACTURAR (ESTILO PRESUPUESTOS) --}}
+            @php
+                $initialLineasData = old('lista_articulos')
+                    ? (json_decode(old('lista_articulos'), true) ?: [])
+                    : (is_array($albaran->lista_articulos) ? $albaran->lista_articulos : []);
+            @endphp
+
+            <section class="items-builder mt-3" id="albaran-lineas-panel" aria-labelledby="items-builder-title">
+                <header class="items-builder-head">
+                    <span class="items-builder-eyebrow" id="items-builder-title">Artículos / Líneas del albarán</span>
+                    <button type="button" id="btn-add-albaran-linea" class="btn-agregar-item">
+                        Agregar línea
+                    </button>
+                </header>
+
+                <div class="items-builder-body">
+                    <div class="albaran-items-grid-5">
+                        <div class="field-group field-span-all">
+                            <label for="item_descripcion">Nombre / Descripción</label>
+                            <textarea id="item_descripcion" rows="2" placeholder="Nombre o descripción del concepto o material a facturar"></textarea>
+                        </div>
+                        <div class="field-group">
+                            <label for="item_medida">Medida</label>
+                            <input type="text" id="item_medida" value="ud" placeholder="ud, kg, m...">
+                        </div>
+                        <div class="field-group">
+                            <label for="item_cantidad">Unidades</label>
+                            <input type="number" id="item_cantidad" min="0" max="1000000" step="0.01" value="1" placeholder="1">
+                        </div>
+                        <div class="field-group">
+                            <label for="item_precio_unitario">Precio unitario (€)</label>
+                            <input type="number" id="item_precio_unitario" min="0" max="10000000" step="0.01" placeholder="0.00">
+                        </div>
+                        <div class="field-group field-group-margen">
+                            <label for="item_margen">Margen (%)</label>
+                            <input type="number" id="item_margen" min="0" max="1000" step="0.01" value="0" placeholder="0">
+                        </div>
+                        <div class="field-group">
+                            <label for="item_total">Total línea (€)</label>
+                            <input type="number" id="item_total" min="0" max="10000000" step="0.01" placeholder="0.00" class="font-weight-bold text-primary">
+                        </div>
+                    </div>
+
+                    <input type="hidden" name="lista_articulos" id="albaran_lista_articulos" value='@json($initialLineasData)'>
+
+                    <div class="items-table-wrap mt-3">
+                        <table class="items-table" id="albaran-lineas-table" aria-label="Listado de líneas del albarán">
+                            <thead>
+                                <tr>
+                                    <th>Nombre / Concepto</th>
+                                    <th style="width: 85px;">Medida</th>
+                                    <th style="width: 90px;">Unidades</th>
+                                    <th style="width: 110px;">P. unitario</th>
+                                    <th style="width: 90px;">Margen</th>
+                                    <th style="width: 115px;">Total</th>
+                                    <th class="actions-col"></th>
+                                </tr>
+                            </thead>
+                            <tbody id="albaran-lineas-tbody"></tbody>
+                        </table>
+                        <div class="items-empty-state" id="albaran-lineas-empty">
+                            No hay líneas agregadas. Rellena los campos de arriba y pulsa <strong>Agregar línea</strong>.
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <footer class="presupuesto-actions">
+                <div class="presupuesto-actions-left">
+                    <a href="{{ route('albaranes.show', $albaran) }}" class="btn-neutral btn-salir">
+                        <i class="fas fa-times" aria-hidden="true"></i>
+                        Salir
+                    </a>
+                    <button type="submit" class="btn-guardar" id="btn-submit-albaran">
+                        <i class="fas fa-save" aria-hidden="true"></i>
+                        Actualizar Albarán
+                    </button>
+                </div>
+
+                <div class="presupuesto-totals-box" aria-live="polite">
+                    <div class="total-row">
+                        <span>Líneas activas</span>
+                        <strong id="badge-count-lineas">0</strong>
+                    </div>
+                    <div class="total-row total-final">
+                        <span>Total albarán</span>
+                        <strong id="badge-total-lineas">0,00 €</strong>
+                    </div>
+                </div>
+            </footer>
+        </form>
+    </article>
+</section>
+@endsection
+
 @section('js')
-    <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
-    @vite(['resources/js/albaranes-form.js'])
-    
+    @vite(['resources/js/albaranes-imputacion.js', 'resources/js/ayuda-tours.js'])
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const formularios = document.querySelectorAll('form');
-            formularios.forEach(form => {
-                form.addEventListener('submit', function (e) {
-                    const inputsConError = this.querySelectorAll('input[style*="border-color: rgb(192, 57, 43)"], input[style*="border-color: #c0392b"]');
-                    if (inputsConError.length > 0) {
-                        e.preventDefault();
-                        alert("Por favor, corrige los importes o cantidades marcados en rojo antes de guardar. Hay líneas que superan el saldo disponible.");
-                        return false;
-                    }
-                    
-                    const btnSubmit = this.querySelector('button[type="submit"]');
-                    if (btnSubmit) {
-                        if (!this.checkValidity()) return;
-                        
-                        btnSubmit.disabled = true;
-                        btnSubmit.style.pointerEvents = 'none';
-                        
-                        const originalWidth = btnSubmit.offsetWidth;
-                        if(originalWidth > 0) btnSubmit.style.width = originalWidth + 'px';
-                        
-                        btnSubmit.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Procesando';
-                    }
-                });
-            });
-        });
+        @php
+            $normalizeLineas = function ($raw) {
+                if (!is_array($raw)) return [];
+                return collect($raw)->filter(fn ($l) => is_array($l))->map(function ($l) {
+                    $cant = round((float) ($l['cantidad'] ?? 1), 2);
+                    $pu = round((float) ($l['precio_unitario'] ?? ($l['precio'] ?? 0)), 2);
+                    $margen = round((float) ($l['margen'] ?? 0), 2);
+                    $pConMargen = round($pu * (1 + ($margen / 100)), 2);
+                    $total = isset($l['total']) ? round((float) $l['total'], 2) : round($cant * $pConMargen, 2);
+                    return [
+                        'descripcion' => trim((string) ($l['descripcion'] ?? ($l['articulo'] ?? ''))),
+                        'medida' => trim((string) ($l['medida'] ?? ($l['unidad'] ?? 'ud'))),
+                        'cantidad' => $cant,
+                        'precio_unitario' => $pu,
+                        'margen' => $margen,
+                        'precio_con_margen' => $pConMargen,
+                        'total' => $total,
+                    ];
+                })->values()->all();
+            };
+
+            $initialBolsasData = $bolsasCliente->map(function ($b) use ($albaran, $normalizeLineas) {
+                $previo = (float) ($albaran->imputacionesBolsas()->where('bolsa_id', $b->id)->value('importe_imputado') ?? 0);
+                $dispActual = $b->saldoDisponible();
+                $dispEditable = round($dispActual + $previo, 2);
+                return [
+                    'id' => $b->id,
+                    'numero' => $b->numero ?: ('Bolsa #' . $b->id),
+                    'tipo_bolsa' => $b->tipo_bolsa,
+                    'total' => (float) $b->total,
+                    'es_abierta' => false,
+                    'disponible' => $dispActual,
+                    'disponible_num' => $dispActual,
+                    'importe_previo' => $previo,
+                    'disponible_editable' => $dispEditable,
+                    'disponible_editable_num' => $dispEditable,
+                    'presupuesto_numero' => $b->presupuesto?->numero,
+                    'lista_articulos' => $normalizeLineas($b->presupuesto?->lista_articulos),
+                ];
+            })->values();
+
+            $initialImputaciones = old('imputaciones', $albaran->imputacionesBolsas->map(fn($imp) => [
+                'bolsa_id' => $imp->bolsa_id,
+                'importe_imputado' => $imp->importe_imputado,
+                'orden' => $imp->orden,
+            ])->values()->all());
+
+            $initialPedidosData = ($pedidosCliente ?? collect())->map(function ($p) use ($albaran, $normalizeLineas) {
+                $pivotAlbaran = $p->albaranesPivot->firstWhere('id', $albaran->id);
+                $previo = 0.0;
+                if ($pivotAlbaran) {
+                    $imp = (float) ($pivotAlbaran->pivot->importe_imputado ?? 0);
+                    $previo = $imp > 0.001 ? $imp : (float) $pivotAlbaran->total;
+                }
+                $dispActual = $p->pendienteFacturar();
+                $dispEditable = $p->pendienteFacturar($albaran->id);
+                $rawL = (is_array($p->lista_articulos) && count($p->lista_articulos) > 0)
+                    ? $p->lista_articulos
+                    : $p->presupuesto?->lista_articulos;
+                return [
+                    'id' => $p->id,
+                    'numero' => $p->numero_pedido ?: ('Pedido #' . $p->id),
+                    'referencia_manual' => $p->referencia_manual,
+                    'ot' => $p->ot,
+                    'total' => (float) $p->total,
+                    'disponible' => $dispActual,
+                    'disponible_num' => $dispActual,
+                    'importe_previo' => round($previo, 2),
+                    'disponible_editable' => $dispEditable,
+                    'disponible_editable_num' => $dispEditable,
+                    'presupuesto_numero' => $p->presupuesto?->numero,
+                    'estado' => $p->estado,
+                    'lista_articulos' => $normalizeLineas($rawL),
+                ];
+            })->values();
+
+            $initialImputacionesPedidos = old('imputaciones_pedidos', $albaran->pedidosClientes->values()->map(function ($ped, $idx) use ($albaran) {
+                $imp = (float) ($ped->pivot->importe_imputado ?? 0);
+                return [
+                    'pedido_id' => $ped->id,
+                    'importe_imputado' => $imp > 0.001 ? $imp : (float) $albaran->total,
+                    'orden' => $idx,
+                ];
+            })->all());
+        @endphp
+
+        window.initialBolsasData = @json($initialBolsasData);
+        window.initialPedidosData = @json($initialPedidosData);
+        window.initialImputacionesData = @json($initialImputaciones);
+        window.initialImputacionesPedidosData = @json($initialImputacionesPedidos);
+        window.initialLineasData = @json($initialLineasData);
+        window.bolsaPreseleccionadaId = null;
+        window.pedidoPreseleccionadoId = null;
     </script>
 @endsection

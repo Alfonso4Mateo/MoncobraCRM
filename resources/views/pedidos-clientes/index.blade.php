@@ -11,6 +11,60 @@
             border: 1px solid #bae6fd !important;
             font-weight: 700;
         }
+        .pedidos-search-card {
+            background: #ffffff;
+            border: 1px solid #e3e9f3;
+            border-radius: 18px;
+            box-shadow: 0 10px 30px rgba(15, 23, 42, .06);
+            padding: 20px 22px;
+        }
+        .crm-search-form { display: grid; gap: 16px; }
+        .crm-search-copy { display: grid; gap: 4px; }
+        .crm-search-label { color: #2563eb; font-size: .72rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+        .crm-search-copy h2 { margin: 0; color: #0f172a; font-size: 1.05rem; font-weight: 700; }
+        .crm-search-copy p { margin: 0; color: #64748b; font-size: .88rem; }
+        .crm-search-grid-pedidos {
+            display: grid;
+            grid-template-columns: minmax(0, 1.8fr) minmax(130px, .7fr) minmax(130px, .7fr) minmax(150px, .85fr) auto;
+            gap: 12px;
+            align-items: end;
+        }
+        @media (max-width: 1100px) {
+            .crm-search-grid-pedidos { grid-template-columns: 1fr 1fr; }
+            .crm-input-group-pedidos { grid-column: 1 / -1; }
+            .crm-search-actions { grid-column: 1 / -1; }
+        }
+        @media (max-width: 600px) {
+            .crm-search-grid-pedidos { grid-template-columns: 1fr; }
+        }
+        .crm-input-group {
+            display: flex; align-items: center; gap: 12px; min-height: 46px; border: 1px solid #e3e9f3; border-radius: 14px; padding: 0 16px; background: #f8fafc;
+            transition: border-color .18s ease, box-shadow .18s ease, background .18s ease;
+        }
+        .crm-input-group:focus-within {
+            border-color: rgba(37, 99, 235, .45); box-shadow: 0 0 0 4px rgba(37, 99, 235, .08); background: #fff;
+        }
+        .crm-input-group i { color: #94a3b8; font-size: .95rem; }
+        .crm-input-group input {
+            width: 100%; border: 0; outline: none; background: transparent; color: #1f2937; font-size: .9rem;
+        }
+        .crm-filter-field { display: grid; gap: 5px; }
+        .crm-filter-field label {
+            color: #64748b; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; margin: 0;
+        }
+        .crm-filter-field input, .crm-filter-field select {
+            min-height: 46px; border: 1px solid #e3e9f3; border-radius: 12px; padding: 0 12px; background: #fff; color: #1f2937; font-size: .86rem; font-weight: 600; width: 100%;
+        }
+        .crm-search-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .crm-search-btn, .crm-reset-btn {
+            display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 0 16px; border-radius: 14px; font-size: .86rem; font-weight: 700; text-decoration: none !important; transition: transform .18s ease, box-shadow .18s ease;
+        }
+        .crm-search-btn {
+            border: 0; background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%); color: #fff !important; box-shadow: 0 10px 20px rgba(37, 99, 235, .18);
+        }
+        .crm-search-btn:hover { transform: translateY(-1px); color: #fff !important; }
+        .crm-reset-btn { border: 1px solid #e3e9f3; color: #1f2937 !important; background: #fff; }
+        .crm-reset-btn:hover { color: #2563eb !important; border-color: rgba(37, 99, 235, .25); }
     </style>
 @endsection
 
@@ -22,6 +76,9 @@
         </div>
 
         <div class="pedidos-clientes-header__actions">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="pedidos-clientes-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+            </button>
             @can('pedidos.manage')
             <a href="{{ route('pedidos-clientes.create') }}" class="pedidos-clientes-create-btn">
                 <i class="fas fa-plus" aria-hidden="true"></i>
@@ -29,8 +86,9 @@
             </a>
             @endcan
 
-            <a href="{{ route('bolsas.index') }}" class="btn btn-warning font-weight-bold mr-2" style="background-color: #f59e0b; color: white; border: none;">
-                <i class="fas fa-briefcase"></i> Gestión de Bolsas Globales
+            <a href="{{ route('bolsas.index') }}" class="pedidos-clientes-create-btn">
+                <i class="fas fa-wallet" aria-hidden="true"></i>
+                Bolsas de Clientes
             </a>
         </div>
     </div>
@@ -100,6 +158,49 @@
             </article>
         </section>
 
+        <div class="pedidos-search-card">
+            <form method="GET" action="{{ route('pedidos-clientes.index') }}" class="crm-search-form">
+                <div class="crm-search-copy">
+                    <span class="crm-search-label">Buscador</span>
+                    <h2>Encuentra pedidos por número, CC, cliente, presupuesto o importe</h2>
+                    <p>Usa texto libre y combina rango de fechas con estado para acotar resultados.</p>
+                </div>
+
+                <div class="crm-search-grid-pedidos">
+                    <div class="crm-input-group crm-input-group-pedidos">
+                        <i class="fas fa-search"></i>
+                        <input type="search" id="search" name="search" value="{{ $searchActual }}" placeholder="Buscar por Nº pedido, CC, cliente, presupuesto o importe..." autocomplete="off">
+                    </div>
+
+                    <div class="crm-filter-field">
+                        <label for="desde">Desde</label>
+                        <input type="date" id="desde" name="desde" value="{{ $desdeActual }}">
+                    </div>
+
+                    <div class="crm-filter-field">
+                        <label for="hasta">Hasta</label>
+                        <input type="date" id="hasta" name="hasta" value="{{ $hastaActual }}">
+                    </div>
+
+                    <div class="crm-filter-field">
+                        <label for="estado">Estado</label>
+                        <select id="estado" name="estado">
+                            @foreach ($estadosFiltro as $value => $label)
+                                <option value="{{ $value }}" @selected($estadoActual === $value)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
+
+                    <div class="crm-search-actions">
+                        <button type="submit" class="crm-search-btn">Buscar</button>
+                        @if($searchActual !== '' || $estadoActual !== '' || $desdeActual !== '' || $hastaActual !== '' || $bolsaActual)
+                            <a href="{{ route('pedidos-clientes.index') }}" class="crm-reset-btn">Limpiar</a>
+                        @endif
+                    </div>
+                </div>
+            </form>
+        </div>
+
         <article class="pedidos-clientes-card">
             <header class="pedidos-clientes-card__header">
                 <div>
@@ -116,42 +217,6 @@
                     @endcanany
                 </div>
             </header>
-
-            <div class="pedido-clientes-filters-wrap">
-                <form method="GET" action="{{ route('pedidos-clientes.index') }}" class="pedido-clientes-filters">
-                    <div class="pedido-filter-field pedido-filter-field--search">
-                        <label for="search">Buscar</label>
-                        <input type="search" id="search" name="search" value="{{ $searchActual }}" placeholder="Buscar por Nº pedido, CC, cliente, presupuesto o importe...">
-                    </div>
-
-                    <div class="pedido-filter-field">
-                        <label for="estado">Estado</label>
-                        <select id="estado" name="estado">
-                            @foreach ($estadosFiltro as $value => $label)
-                                <option value="{{ $value }}" @selected($estadoActual === $value)>{{ $label }}</option>
-                            @endforeach
-                        </select>
-                    </div>
-
-                    <div class="pedido-filter-field">
-                        <label for="desde">Desde</label>
-                        <input type="date" id="desde" name="desde" value="{{ $desdeActual }}">
-                    </div>
-
-                    <div class="pedido-filter-field">
-                        <label for="hasta">Hasta</label>
-                        <input type="date" id="hasta" name="hasta" value="{{ $hastaActual }}">
-                    </div>
-
-                    <div class="pedido-filter-actions">
-                        <button type="submit" class="pedido-filter-submit">Aplicar</button>
-                        <a href="{{ route('pedidos-clientes.index', array_merge(request()->query(), ['bolsa' => $bolsaActual ? 0 : 1])) }}" class="pedido-filter-submit {{ $bolsaActual ? 'pedido-filter-submit--active' : '' }}">
-                            {{ $bolsaActual ? 'Ver todos' : 'Solo bolsa' }}
-                        </a>
-                        <a href="{{ route('pedidos-clientes.index') }}" class="pedido-filter-reset">Limpiar</a>
-                    </div>
-                </form>
-            </div>
 
             <div class="table-responsive pedidos-clientes-table-wrap">
                 <table class="table pedidos-clientes-table">
@@ -176,7 +241,6 @@
                             @php
                                 $fechaPedido = optional($pedido->fecha_pedido);
                                 $totalPedido = round((float) ($pedido->ui_total ?? 0), 2);
-                                $pendienteFacturar = round(max(0, $totalPedido - (float) ($pedido->ui_total_albaranes ?? 0)), 2);
                             @endphp
                             
                             <tr class="{{ $pedido->bolsa ? 'bg-pedido-bolsa' : '' }}">
@@ -289,7 +353,18 @@
                                         </span>
                                         @endcan
                                     @else
-                                        <span class="pedido-muted">—</span>
+                                        @can('albaranes.manage')
+                                            @if(($pedido->estado ?? '') !== 'facturado')
+                                                <a href="{{ route('albaranes.create', ['pedido_id' => $pedido->id, 'pedido_cliente' => $pedido->numero_pedido, 'cliente_id' => $pedido->id_cliente, 'ot' => $pedido->ot]) }}" class="pedido-albaran-btn" title="Crear albarán para este pedido">
+                                                    <i class="fas fa-plus" aria-hidden="true"></i>
+                                                    Albarán
+                                                </a>
+                                            @else
+                                                <span class="pedido-muted">—</span>
+                                            @endif
+                                        @else
+                                            <span class="pedido-muted">—</span>
+                                        @endcan
                                     @endif
                                 </td>
                                 <td data-label="Facturación">
@@ -341,9 +416,9 @@
                                                 <button
                                                     type="button"
                                                     class="presupuesto-action-btn--state dropdown-toggle"
-                                                    style="color: #64748b; border: 1px solid #e2e8f0; background: white; width: 32px; height: 32px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;"
                                                     id="{{ $dropdownId }}"
                                                     data-toggle="dropdown"
+                                                    data-boundary="window"
                                                     aria-haspopup="true"
                                                     aria-expanded="false"
                                                     aria-label="Cambiar estado"
@@ -352,8 +427,8 @@
                                                     <i class="fas fa-ellipsis-v" aria-hidden="true"></i>
                                                 </button>
                                                 <div class="dropdown-menu dropdown-menu-right" aria-labelledby="{{ $dropdownId }}">
-                                                    <h6 class="dropdown-header">CAMBIAR ESTADO</h6>
-                                                    <form method="POST" action="{{ route('pedidos-clientes.estado.update', $pedido) }}" class="...">
+                                                    <h6 class="dropdown-header">Cambiar estado</h6>
+                                                    <form method="POST" action="{{ route('pedidos-clientes.estado.update', $pedido) }}" class="m-0">
                                                         @csrf
                                                         @method('PATCH')
                                                         <button class="dropdown-item" type="submit" name="estado" value="pendiente">Pendiente</button>
@@ -413,7 +488,10 @@
                 <div class="modal-content">
                     <div class="modal-header">
                         <h5 class="modal-title"><i class="fas fa-file-alt mr-2"></i>Documento del pedido</h5>
-                        <a id="pedidoDocModalOpen" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary ml-auto mr-3">
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour ml-auto mr-2" data-tour="modal-pedido-doc" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
+                        <a id="pedidoDocModalOpen" href="#" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary mr-3">
                             <i class="fas fa-external-link-alt mr-1"></i>Abrir en pestaña nueva
                         </a>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
@@ -483,6 +561,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const deleteForm = document.getElementById('pedido-delete-form');
@@ -606,31 +685,6 @@
                     deleteForm.submit();
                 });
             }
-
-            // MUDANZA REALIZADA: Este código ahora vive dentro del DOMContentLoaded
-            // Lógica para el modal de Cambio de Estado
-            const estadoModalElement = document.getElementById('pedidoEstadoModal');
-            const estadoForm = document.getElementById('pedido-estado-form');
-            const estadoSelect = document.getElementById('estadoSelect');
-
-            document.querySelectorAll('[data-change-estado]').forEach((button) => {
-                button.addEventListener('click', function () {
-                    // Obtenemos los datos inyectados en los atributos "data-" del botón
-                    const updateUrl = this.getAttribute('data-update-url') || '';
-                    const estadoActual = this.getAttribute('data-estado-actual') || 'pendiente';
-
-                    // Inyectamos la URL correcta en el form y seleccionamos el estado actual
-                    if (estadoForm) {
-                        estadoForm.setAttribute('action', updateUrl);
-                    }
-                    if (estadoSelect) {
-                        estadoSelect.value = estadoActual;
-                    }
-
-                    // Ahora sí puede ver y ejecutar tu función showModal()
-                    showModal(estadoModalElement);
-                });
-            });
 
         }); 
     </script>

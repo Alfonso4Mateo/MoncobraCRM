@@ -48,6 +48,9 @@
         </div>
 
         <div class="pedidos-clientes-header__actions">
+            <button type="button" class="pedidos-clientes-action-btn pedidos-clientes-action-btn--secondary js-start-erp-tour" data-tour="pedidos-clientes-albaranes" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('pedidos-clientes.index') }}" class="pedidos-clientes-action-btn pedidos-clientes-action-btn--secondary">
                 <i class="fas fa-arrow-left" aria-hidden="true"></i>
                 Volver
@@ -206,9 +209,10 @@
             <div class="albaran-pago-progress">
                 @php
                     $porcentajePagado = $totalPedido > 0 ? ($totalFacturado / $totalPedido) * 100 : 0;
+                    $anchoBarra = min(100, max(0, $porcentajePagado));
                 @endphp
                 <div class="progress-bar-container">
-                    <div class="progress-bar-fill" style="width: {{ $porcentajePagado }}%"></div>
+                    <div class="progress-bar-fill" style="width: {{ $anchoBarra }}%"></div>
                 </div>
                 <span class="progress-text">{{ number_format($porcentajePagado, 1, ',', '.') }}% Facturado</span>
             </div>
@@ -513,6 +517,9 @@
                         <h5 class="modal-title">
                             <i class="fas fa-list-ul" style="color: #1f74dd; margin-right: 8px;"></i> Desglose de Consumo
                         </h5>
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-pedido-desglose" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
                         <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
                             <span aria-hidden="true">&times;</span>
                         </button>
@@ -551,6 +558,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             // Formateadores locales para pintar el desglose en el JS

@@ -1,27 +1,10 @@
 @php
     $formAction = route('albaranes.store');
-    $currentEstado = old('estado', 'pendiente');
     $pedidoContext = $pedidoContext ?? null;
     $pedidoBolsa = (bool) ($pedidoBolsa ?? false);
-    $pedidoModoRestringido = (bool) ($pedidoModoRestringido ?? false);
-    $pedidoPendienteFacturar = $pedidoPendienteFacturar ?? null;
-
-    if ($pedidoContext === null && isset($albaran)) {
-        $firstPedido = null;
-        if (method_exists($albaran, 'pedidosClientes')) {
-            $firstPedido = $albaran->pedidosClientes->first();
-        }
-
-        if ($firstPedido) {
-            $pedidoContext = $firstPedido;
-            $pedidoBolsa = (bool) ($firstPedido->bolsa ?? false);
-            $pedidoModoRestringido = false;
-        }
-    }
     $lineasDesdeController = $lineasIniciales ?? [];
     $pedidoDefaults = $pedidoDefaults ?? [];
     $pedidosClientes = $pedidosClientes ?? collect();
-    $pedidoMode = $pedidoContext !== null;
 
     $clienteIdDefault = old('cliente_id', $pedidoDefaults['cliente_id'] ?? $pedidoContext?->id_cliente ?? '');
     $pedidosVinculados = old('pedidos_cliente', []);
@@ -58,7 +41,8 @@
             $precioUnitario = round(max(0, (float) ($linea['precio_unitario'] ?? ($linea['precio'] ?? 0))), 2);
             $margen = round(max(0, (float) ($linea['margen'] ?? 0)), 2);
 
-            $total = $cantidad * $precioUnitario * (1 + ($margen / 100));
+            $precioConMargen = round($precioUnitario * (1 + ($margen / 100)), 2);
+            $total = round($cantidad * $precioConMargen, 2);
 
             return [
                 'articulo_id' => $articuloId,
@@ -69,6 +53,12 @@
                 'precio_unitario' => $precioUnitario,
                 'margen' => $margen,
                 'total' => round($total, 2),
+                'uid' => $linea['uid'] ?? null,
+                'linea_id' => $linea['linea_id'] ?? null,
+                'pedido_id' => $linea['pedido_id'] ?? null,
+                'numero_pedido' => $linea['numero_pedido'] ?? null,
+                'modo_consumo' => $linea['modo_consumo'] ?? null,
+                'repartos' => $linea['repartos'] ?? [],
             ];
         })
         ->values()

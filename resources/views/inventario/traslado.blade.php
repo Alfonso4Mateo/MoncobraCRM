@@ -66,7 +66,10 @@
                 <h1 class="kardex-title">Traslado entre Almacenes</h1>
                 <p class="kardex-subtitle">Mueve existencias de un almacén de origen a otro de destino con trazabilidad completa.</p>
             </div>
-            <div>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-traslado" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                     <i class="fas fa-arrow-left"></i> Volver al Inventario
                 </a>
@@ -236,6 +239,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     @php
         $stocksTrasladoJs = $stocks->map(function ($s) {
             $articulo = $s->variante?->articulo;
@@ -270,6 +274,7 @@
             const btnSubmit = document.getElementById('btn_submit_transfer');
 
             let lineas = [];
+            let lastOrigenId = selectOrigen.value || '';
 
             const updateSummary = () => {
                 const optOrigen = selectOrigen.options[selectOrigen.selectedIndex];
@@ -332,15 +337,21 @@
                 updateSummary();
             };
 
-            selectOrigen.addEventListener('change', function () {
-                const origenId = parseInt(this.value, 10);
-                if (lineas.length > 0) {
+           selectOrigen.addEventListener('change', function () {
+                const newVal = this.value || '';
+                const origenId = parseInt(newVal, 10);
+
+                if (lineas.length > 0 && newVal !== lastOrigenId) {
                     if (confirm('Al cambiar el almacén de origen se vaciarán las líneas actuales. ¿Continuar?')) {
                         lineas = [];
                         renderRows();
+                    } else {
+                        this.value = lastOrigenId;
+                        return;
                     }
                 }
 
+                lastOrigenId = newVal;
                 syncDestinationOptions();
 
                 if (!origenId) {
@@ -431,7 +442,10 @@
                 if (lineas.length === 0) {
                     e.preventDefault();
                     alert('Añade al menos un producto para realizar el traslado.');
+                    return;
                 }
+
+                btnSubmit.disabled = true;
             });
 
             if (selectOrigen.value) selectOrigen.dispatchEvent(new Event('change'));

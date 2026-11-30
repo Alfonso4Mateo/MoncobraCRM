@@ -10,6 +10,9 @@
             <p>Ficha operativa, documentación técnica e historial de mantenimiento.</p>
         </div>
         <div class="asset-detail-actions">
+            <button type="button" class="detail-btn detail-btn-soft js-start-erp-tour" data-tour="planta-show" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('herramientas.index') }}" class="detail-btn detail-btn-soft">
                 <i class="fas fa-arrow-left"></i> Volver
             </a>
@@ -292,7 +295,12 @@
 <!-- Modal para subir el Manual PDF Maestro -->
 <div class="detail-modal" id="manual-modal">
     <div class="detail-dialog">
-        <h2>Subir Manual Técnico</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+            <h2 style="margin: 0;">Subir Manual Técnico</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-planta-manual" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p>El archivo PDF sustituirá al existente. Este será el documento que los operarios verán al escanear el QR.</p>
         
         <form method="POST" action="{{ route('herramientas.planta.manual', $herramienta) }}" enctype="multipart/form-data">
@@ -311,7 +319,12 @@
 <!-- Modal para registrar Partes e Incidencias en la Bitácora -->
 <div class="detail-modal" id="event-modal">
     <div class="detail-dialog">
-        <h2>Registrar Parte de Trabajo</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+            <h2 style="margin: 0;">Registrar Parte de Trabajo</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-evento" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p>Documenta mantenimientos, averías o calibraciones externas.</p>
         
         <form method="POST" action="{{ route('herramientas.planta.eventos.store', $herramienta) }}" enctype="multipart/form-data">
@@ -377,3 +390,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

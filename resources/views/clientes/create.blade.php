@@ -13,8 +13,9 @@
                 <strong>Nuevo Cliente</strong>
             </nav>
             <div class="cliente-top-actions">
-                <button type="button" aria-label="Notificaciones"><i class="far fa-bell"></i></button>
-                <button type="button" aria-label="Ayuda"><i class="far fa-question-circle"></i></button>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="clientes-create" title="Guía interactiva paso a paso">
+                    <i class="far fa-question-circle"></i> ¿Cómo funciona?
+                </button>
             </div>
         </header>
 
@@ -123,4 +124,8 @@
 
 @section('css')
     @vite(['resources/css/clientes-create.css'])
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

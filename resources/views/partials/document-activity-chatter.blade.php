@@ -41,14 +41,36 @@
                                 $customMessage = data_get($activity->properties, 'custom_message');
                                 $attributes = data_get($activity->properties, 'attributes', []);
                                 $old = collect(data_get($activity->properties, 'old', []));
-                                $changes = collect($attributes)
+                                $displayFields = $event === 'deleted' && $old->isNotEmpty() ? $old->all() : $attributes;
+                                $changes = collect($displayFields)
                                     ->reject(fn ($value, $field) => in_array($field, $ignoredFields, true) || is_object($value))
-                                    ->map(function ($value, $field) use ($old, $relaciones) {
-                                        if ($field === 'lista_articulos') {
-                                            $resumen = \App\Support\ActivityHumanizer::summarizeLineChanges($old->get($field), $value);
+                                    ->map(function ($value, $field) use ($event, $old, $relaciones) {
+                                        if ($field === 'imputaciones_bolsas' || $field === 'imputaciones_pedidos') {
+                                            if ($event === 'created' || $event === 'albaran_vinculado') {
+                                                $resumen = \App\Support\ActivityHumanizer::summarizeImputacionesChanges([], $value);
+                                            } elseif ($event === 'deleted') {
+                                                $resumen = \App\Support\ActivityHumanizer::summarizeImputacionesChanges($value, []);
+                                            } else {
+                                                $resumen = \App\Support\ActivityHumanizer::summarizeImputacionesChanges($old->get($field), $value);
+                                            }
+
+                                            $tituloImputacion = $field === 'imputaciones_pedidos' ? 'Pedidos imputados:' : 'Bolsas imputadas:';
 
                                             return $resumen
-                                                ? '<strong>Líneas modificadas:</strong><br><div class="pl-2">' . $resumen . '</div>'
+                                                ? '<strong>' . $tituloImputacion . '</strong><br><div class="pl-2">' . $resumen . '</div>'
+                                                : null;
+                                        }
+                                        if ($field === 'lista_articulos') {
+                                            if ($event === 'created') {
+                                                $resumen = \App\Support\ActivityHumanizer::summarizeLineChanges([], $value);
+                                            } elseif ($event === 'deleted') {
+                                                $resumen = \App\Support\ActivityHumanizer::summarizeLineChanges($value, []);
+                                            } else {
+                                                $resumen = \App\Support\ActivityHumanizer::summarizeLineChanges($old->get($field), $value);
+                                            }
+
+                                            return $resumen
+                                                ? '<strong>Líneas:</strong><br><div class="pl-2">' . $resumen . '</div>'
                                                 : null;
                                         }
                                         if (is_array($value)) {
@@ -59,11 +81,13 @@
                                         $oldValue = $old->has($field)
                                             ? \App\Support\ActivityHumanizer::formatValue($field, $old->get($field), $relaciones)
                                             : null;
-                                        return \App\Support\ActivityHumanizer::fieldLabel($field) . ': '
-                                            . ($oldValue !== null ? $oldValue . ' → ' : '') . $newValue;
+                                        if ($event === 'deleted') {
+                                            return e(\App\Support\ActivityHumanizer::fieldLabel($field)) . ': ' . e($newValue);
+                                        }
+                                        return e(\App\Support\ActivityHumanizer::fieldLabel($field)) . ': '
+                                            . ($oldValue !== null ? e($oldValue) . ' → ' : '') . e($newValue);
                                     })
-                                    ->filter()
-                                    ->take(5);
+                                    ->filter();
 
                                 if ($customMessage) {
                                     $changes->prepend('<strong>' . e($customMessage) . '</strong>');

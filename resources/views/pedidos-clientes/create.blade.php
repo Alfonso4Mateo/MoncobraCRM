@@ -15,10 +15,15 @@
                 <h1>Crear Nuevo Pedido</h1>
                 <p>Prepara el pedido a partir del presupuesto vinculado y completa las líneas antes de confirmar.</p>
             </div>
-            <a href="{{ route('pedidos-clientes.index') }}" class="pedido-create-back-btn">
-                <i class="fas fa-arrow-left" aria-hidden="true"></i>
-                Volver al listado
-            </a>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                <button type="button" class="pedido-create-back-btn js-start-erp-tour" data-tour="pedidos-clientes-create" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+                </button>
+                <a href="{{ route('pedidos-clientes.index') }}" class="pedido-create-back-btn">
+                    <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                    Volver al listado
+                </a>
+            </div>
         </div>
     </div>
 @endsection
@@ -32,10 +37,11 @@
         if ($clienteSeleccionadoId === '0') { $clienteSeleccionadoId = ''; }
         $estadoActual = (string) old('estado', 'pendiente');
         $pedidoBolsa = (bool) old('bolsa', $bolsaPreseleccionada ?? false);
-        $bolsaSeleccionadaId = (string) old('bolsa_id', $bolsaIdPreseleccionada ?? '');;$numeroPedido = old('numero_pedido', '');
+        $bolsaSeleccionadaId = (string) old('bolsa_id', $bolsaIdPreseleccionada ?? '');
+        $numeroPedido = old('numero_pedido', '');
         $fechaPedido = old('fecha_pedido',$fechaPedido ?? now()->toDateString());
         $otPedido = old('ot',$presupuestoSeleccionado?->ot ?? null);
-        $referenciaManual = old('referencia_manual');$bolsaTexto = old('bolsa_texto', '');
+        $referenciaManual = old('referencia_manual');
         $lineasJson = old('lista_articulos', json_encode($lineasIniciales ?? [], JSON_UNESCAPED_UNICODE));
         $lineasInicialesJs = json_decode($lineasJson, true);
         $lineasInicialesJs = is_array($lineasInicialesJs) ? $lineasInicialesJs : ($lineasIniciales ?? []);
@@ -155,16 +161,7 @@
                         </datalist>
                     </div>
 
-                    <div class="pedido-field">
-                        <label for="pedido_bolsa">Pedido bolsa</label>
-                        <label class="pedido-checkbox-inline" style="display:flex; align-items:center; gap:10px; margin-top:10px;">
-                            <input type="checkbox" id="pedido_bolsa" name="bolsa" value="1" {{ $pedidoBolsa ? 'checked' : '' }}>
-                            <span>Activar modo bolsa</span>
-                        </label>
-                        <small class="pedido-help">La bolsa permite a los albaranes consumir saldos de las líneas de forma fraccionada.</small>
-                    </div>
-
-                   <div class="pedido-field pedido-field--wide">
+                    <div class="pedido-field pedido-field--wide">
                         <label>Documento del cliente</label>
                         @include('pedidos-clientes.partials.archivo-adjunto')
                     </div>
@@ -223,48 +220,6 @@
                             <label for="line_margen">Margen</label>
                             <input type="number" step="0.01" min="0" max="1000" id="line_margen" class="pedido-input" value="0">
                         </div>
-                        <div class="pedido-field pedido-field--compact" id="line_modo_consumo_wrap" {{ $pedidoBolsa ? '' : 'hidden' }}>
-                            <label for="line_modo_consumo">Consumo</label>
-                            <select id="line_modo_consumo" class="pedido-select">
-                                <option value="cantidad">Por unidades</option>
-                                <option value="importe">Por importe (límite)</option>
-                            </select>
-                        </div>
-                    </div>
-
-                    <!-- CAMPO MANUAL OCULTO (Mantenido en el DOM por compatibilidad con selectores, pero oculto al usuario) -->
-                    <div class="pedido-field pedido-field--wide" id="pedido_bolsa_total_wrap" style="display: none;">
-                        <label for="pedido_bolsa_total">Total del pedido manual</label>
-                            <input type="number" step="0.01" min="0" max="10000000" id="pedido_bolsa_total" class="pedido-input" value="{{ $totalPedidoManual }}" placeholder="Importe total">
-                    </div>
-
-                    <div class="pedido-field pedido-field--wide" id="pedido_bolsa_global_wrap" {{ $pedidoBolsa ? '' : 'hidden' }}>
-                        @php
-                            $esPartidaAbiertaActual = (bool) old('es_partida_abierta', isset($pedidoCliente) ? $pedidoCliente->esPartidaAbierta() : false);
-                        @endphp
-                        <div class="pedido-field pedido-field--wide" id="pedido_partida_abierta_wrap" {{ $pedidoBolsa ? '' : 'hidden' }} style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 12px 16px; margin-top: 10px;">
-                            <label class="pedido-checkbox-inline" style="display:flex; align-items:center; gap:10px; margin:0; cursor:pointer;">
-                                <input type="checkbox" id="es_partida_abierta" name="es_partida_abierta" value="1" {{ $esPartidaAbiertaActual ? 'checked' : '' }}>
-                                <strong style="color: #1e40af;"><i class="fas fa-unlock-alt mr-1"></i> Partida Abierta (Sin techo / Facturación continua por albaranes)</strong>
-                            </label>
-                            <small class="pedido-help" style="color: #1d4ed8; display:block; margin-top:4px;">
-                                Si activas esta opción, no necesitas prefijar líneas ni un límite en esta partida. Podrás imputarle albaranes libremente (ej. control de gasto mensual) y ver el importe comprometido acumulado en tiempo real hasta que decidas cerrarla.
-                            </small>
-                        </div>
-                        <label for="pedido_bolsa_id">Bolsa global</label>
-                        <select id="pedido_bolsa_id" name="bolsa_id" class="pedido-select">
-                            <option value="">Bolsa suelta (sin bolsa global)</option>
-                            @foreach ($bolsasParaPedido ?? [] as $bolsaOption)
-                                <option value="{{ $bolsaOption['id'] }}"
-                                        data-cliente-id="{{ $bolsaOption['id_cliente'] }}"
-                                        {{ $bolsaSeleccionadaId === (string) $bolsaOption['id'] ? 'selected' : '' }}>
-                                    {{ $bolsaOption['numero'] ?: ('Bolsa #' . $bolsaOption['id']) }} ({{ $bolsaOption['tipo_bolsa'] }}) — {{ $bolsaOption['saldo_texto'] ?? '' }}
-                                </option>
-                            @endforeach
-                        </select>
-                        <small class="pedido-help">
-                            Solo se muestran las bolsas del cliente seleccionado. Si no ves la que buscas, créala primero desde <a href="{{ route('bolsas.create') }}" target="_blank">Bolsas</a>.
-                        </small>
                     </div>
                 </div>
 
@@ -276,10 +231,9 @@
                                 <th>Descripción</th>
                                 <th style="width: 10%">Cant.</th>
                                 <th style="width: 10%">Medida</th>
-                                <th style="width: 14%">P. unitario</th>
-                                <th style="width: 10%">Margen</th>
-                                <th style="width: 10%" id="th-modo-consumo" {{ $pedidoBolsa ? '' : 'hidden' }}>Consumo</th>
-                                <th style="width: 14%">Total</th>
+                                <th style="width: 15%">P. unitario</th>
+                                <th style="width: 12%">Margen</th>
+                                <th style="width: 15%">Total</th>
                                 <th style="width: 6%"></th>
                             </tr>
                         </thead>
@@ -331,6 +285,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script src="https://cdn.jsdelivr.net/npm/tom-select@2.3.1/dist/js/tom-select.complete.min.js"></script>
     <script>
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
@@ -340,8 +295,6 @@
             const body = document.getElementById('pedido-lines-body');
             const addLineButton = document.getElementById('pedido-add-line');
             const bolsaCheckbox = document.getElementById('pedido_bolsa');
-            const bolsaTotalWrap = document.getElementById('pedido_bolsa_total_wrap');
-            const bolsaTotalInput = document.getElementById('pedido_bolsa_total');
             const bolsaGlobalWrap = document.getElementById('pedido_bolsa_global_wrap');
             const bolsaIdSelect = document.getElementById('pedido_bolsa_id');
             const partidaAbiertaWrap = document.getElementById('pedido_partida_abierta_wrap');
@@ -354,7 +307,6 @@
             const medidaInput = document.getElementById('line_medida');
             const precioInput = document.getElementById('line_precio');
             const margenInput = document.getElementById('line_margen');
-            const numeroPedidoInput = document.getElementById('numero_pedido');
             const presupuestoSelect = document.getElementById('presupuesto_id');
             const clienteSelect = document.getElementById('id_cliente');
             const clienteLockedInput = document.getElementById('id_cliente_locked');
@@ -375,7 +327,7 @@
             const initialLines = @json($lineasInicialesJs ?? []);
             const presupuestos = @json($presupuestosParaPedidoJs ?? []);
             const bolsasData = @json($bolsasParaPedido ?? []);
-            let bolsaMode = bolsaCheckbox.checked;
+            let bolsaMode = false;
 
             const moneyFormatter = new Intl.NumberFormat('es-ES', {
                 minimumFractionDigits: 2,
@@ -383,6 +335,7 @@
             });
             let editingLineUid = null;
             let editingLineArticulo = '';
+            let editingIndex = null;
 
             const parseValue = (value) => {
                 const numeric = Number.parseFloat(String(value).replace(',', '.'));
@@ -401,7 +354,7 @@
                     return;
                 }
 
-                const esImporte = bolsaMode && modoConsumoSelect.value === 'importe';
+                const esImporte = modoConsumoSelect.value === 'importe';
 
                 if (esImporte) {
                     cantidadInput.value = '1';
@@ -415,7 +368,8 @@
                 const qty = Math.max(0, parseValue(cantidad));
                 const unit = Math.max(0, parseValue(precioUnitario));
                 const pct = Math.max(0, parseValue(margen));
-                return Number((qty * unit * (1 + (pct / 100))).toFixed(2));
+                const unitWithMargin = Number((unit * (1 + (pct / 100))).toFixed(2));
+                return Number((qty * unitWithMargin).toFixed(2));
             };
 
             const normalizeLines = (lines) => Array.isArray(lines)
@@ -429,7 +383,7 @@
 
                         return {
                             articulo: String(line.articulo ?? '').trim(),
-                            descripcion: String(line.descripcion ?? '').trim(),
+                            descripcion: String(line.descripcion ?? line.articulo ?? '').trim(),
                             cantidad,
                             medida: String(line.medida ?? line.unidad ?? '').trim(),
                             precio_unitario: precioUnitario,
@@ -505,38 +459,19 @@
             };
 
             const syncBolsaUi = () => {
-                bolsaMode = bolsaCheckbox.checked;
-                if (partidaAbiertaWrap) {
-                    partidaAbiertaWrap.hidden = !bolsaMode;
-                }
-                if (!bolsaMode && partidaAbiertaCheckbox) {
-                    partidaAbiertaCheckbox.checked = false;
-                }
-                const esAbierta = bolsaMode && partidaAbiertaCheckbox && partidaAbiertaCheckbox.checked;
+                bolsaMode = false;
+                if (lineFormGrid) lineFormGrid.hidden = false;
+                if (lineTableWrap) lineTableWrap.hidden = false;
+                if (addLineButton) addLineButton.hidden = false;
+                if (modoConsumoWrap) modoConsumoWrap.hidden = false;
+                if (thModoConsumo) thModoConsumo.hidden = false;
 
-                bolsaTotalWrap.hidden = true; 
-                lineFormGrid.hidden = esAbierta; 
-                lineTableWrap.hidden = esAbierta; 
-                addLineButton.hidden = esAbierta;
-                bolsaTotalInput.required = false;
-
-                if (bolsaGlobalWrap) bolsaGlobalWrap.hidden = !bolsaMode;
-                if (modoConsumoWrap) modoConsumoWrap.hidden = !bolsaMode || esAbierta;
-                if (thModoConsumo) thModoConsumo.hidden = !bolsaMode || esAbierta;
-                if (!bolsaMode && bolsaIdSelect) bolsaIdSelect.value = '';
-                if (!bolsaMode && modoConsumoSelect) modoConsumoSelect.value = 'cantidad';
-
-                filterBolsaIdOptions();
                 syncModoConsumoUi();
-                addLineButton.disabled = esAbierta || descripcionInput.value.trim().length === 0;
+                addLineButton.disabled = descripcionInput.value.trim().length === 0;
                 renderRows();
             };
 
-            if (partidaAbiertaCheckbox) {
-                partidaAbiertaCheckbox.addEventListener('change', syncBolsaUi);
-            }
-
-            document.querySelectorAll('.pedido-select:not(#pedido_bolsa_id), .select2:not(#pedido_bolsa_id)').forEach((select) => {
+            document.querySelectorAll('.pedido-select:not(#pedido_bolsa_id):not(#line_modo_consumo), .select2:not(#pedido_bolsa_id):not(#line_modo_consumo)').forEach((select) => {
                 if (!select.tomselect) {
                     new TomSelect(select, {
                         create: false,
@@ -586,21 +521,20 @@
 
             const renderRows = () => {
                 if (items.length === 0) {
-                    body.innerHTML = `<tr><td colspan="${bolsaMode ? 9 : 8}" class="text-center text-muted py-4">No hay items agregados.</td></tr>`;
+                    body.innerHTML = `<tr><td colspan="8" class="text-center text-muted py-4">No hay items agregados.</td></tr>`;
                     syncHidden();
                     renderTotals();
                     return;
                 }
 
                 body.innerHTML = items.map((item, index) => `
-                    <tr>
+                    <tr ${index === editingIndex ? 'style="background-color: #eff6ff;"' : ''}>
                         <td>${String(index + 1).padStart(2, '0')}</td>
                         <td style="white-space: pre-wrap">${esc(item.descripcion) || '<span class="text-muted">Sin descripción</span>'}</td>
                         <td>${moneyFormatter.format(parseValue(item.cantidad))}</td>
                         <td>${item.medida ? esc(item.medida) : '<span class="text-muted">-</span>'}</td>
                         <td>${moneyFormatter.format(parseValue(item.precio_unitario))} €</td>
                         <td>${moneyFormatter.format(parseValue(item.margen))} %</td>
-                        ${bolsaMode ? `<td>${item.modo_consumo === 'importe' ? 'Importe' : 'Unidades'}</td>` : ''}
                         <td>${moneyFormatter.format(parseValue(item.total))} €</td>
                         <td style="white-space: nowrap;">
                             <button type="button" class="pedido-line-edit mr-1" data-index="${index}" aria-label="Editar línea" style="background: none; border: none; color: #64748b; cursor: pointer; padding: 4px;">
@@ -620,6 +554,7 @@
             const resetLineForm = () => {
                 editingLineUid = null;
                 editingLineArticulo = '';
+                editingIndex = null;
                 descripcionInput.value = '';
                 cantidadInput.value = '1';
                 cantidadInput.disabled = false;
@@ -629,6 +564,9 @@
                 if (modoConsumoSelect) {
                     modoConsumoSelect.value = 'cantidad';
                 }
+                syncModoConsumoUi();
+                addLineButton.innerHTML = '<i class="fas fa-plus" aria-hidden="true"></i> Añadir línea';
+                addLineButton.disabled = true;
                 autoResizeDescripcion();
                 descripcionInput.focus();
             };
@@ -676,7 +614,7 @@
 
             const addLine = () => {
                 const descripcion = descripcionInput.value.trim();
-                const modoConsumo = (bolsaMode && modoConsumoSelect && modoConsumoSelect.value === 'importe') ? 'importe' : 'cantidad';
+                const modoConsumo = (modoConsumoSelect && modoConsumoSelect.value === 'importe') ? 'importe' : 'cantidad';
                 const cantidad = modoConsumo === 'importe' ? 1 : Math.max(0, parseValue(cantidadInput.value));
                 const medida = medidaInput.value.trim() || 'und';
                 const precioUnitario = Math.max(0, parseValue(precioInput.value));
@@ -690,7 +628,7 @@
 
                 const total = computeTotal(cantidad, precioUnitario, margen);
 
-                items.push({
+                const newLine = {
                     uid: editingLineUid || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
                     articulo: editingLineArticulo,
                     descripcion,
@@ -700,7 +638,13 @@
                     margen: Number(margen.toFixed(2)),
                     modo_consumo: modoConsumo,
                     total,
-                });
+                };
+
+                if (editingIndex !== null && editingIndex >= 0 && editingIndex < items.length) {
+                    items[editingIndex] = newLine;
+                } else {
+                    items.push(newLine);
+                }
 
                 renderRows();
                 resetLineForm();
@@ -740,12 +684,17 @@
                 });
             });
 
-            bolsaCheckbox.addEventListener('change', () => {
-                syncBolsaUi();
-            });
+            if (bolsaCheckbox) {
+                bolsaCheckbox.addEventListener('change', () => {
+                    syncBolsaUi();
+                });
+            }
 
             if (modoConsumoSelect) {
-                modoConsumoSelect.addEventListener('change', syncModoConsumoUi);
+                modoConsumoSelect.addEventListener('change', () => {
+                    syncModoConsumoUi();
+                    addLineButton.disabled = descripcionInput.value.trim().length === 0;
+                });
             }
 
             clienteSelect.addEventListener('change', () => {
@@ -774,6 +723,7 @@
                             inputDesc.focus();
                         }, 10);
                     } else {
+                        inputDesc.value = '';
                         containerDesc.style.opacity = '0';
                         setTimeout(() => {
                             containerDesc.style.display = 'none';
@@ -790,6 +740,11 @@
                 if (removeButton instanceof HTMLElement) {
                     const index = Number.parseInt(removeButton.dataset.index || '-1', 10);
                     if (index >= 0 && index < items.length) {
+                        if (index === editingIndex) {
+                            resetLineForm();
+                        } else if (editingIndex !== null && index < editingIndex) {
+                            editingIndex--;
+                        }
                         items.splice(index, 1);
                         renderRows();
                     }
@@ -802,6 +757,7 @@
                     const index = Number.parseInt(editButton.dataset.index || '-1', 10);
                     if (index >= 0 && index < items.length) {
                         const itemToEdit = items[index];
+                        editingIndex = index;
                         editingLineUid = itemToEdit.uid || null;
                         editingLineArticulo = itemToEdit.articulo || '';
                         
@@ -813,12 +769,12 @@
                         
                         if (modoConsumoSelect && itemToEdit.modo_consumo) {
                             modoConsumoSelect.value = itemToEdit.modo_consumo;
-                            syncModoConsumoUi(); 
                         }
-                        
+                        syncModoConsumoUi(); 
                         autoResizeDescripcion();
                         
-                        items.splice(index, 1);
+                        addLineButton.disabled = descripcionInput.value.trim().length === 0;
+                        addLineButton.innerHTML = '<i class="fas fa-check" aria-hidden="true"></i> Actualizar línea';
                         renderRows();
                         
                         descripcionInput.focus();

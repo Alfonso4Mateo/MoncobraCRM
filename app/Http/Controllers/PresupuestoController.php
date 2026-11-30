@@ -160,7 +160,9 @@ class PresupuestoController extends Controller
             'fecha' => 'required|date',
             'cliente_id' => [
                 'required',
-                Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)),
+                Rule::exists('clientes', 'id')->where(fn ($query) => $query
+                    ->where('proyecto_id', $proyectoId)
+                    ->whereNull('deleted_at')),
             ],
             'titulo' => 'nullable|string|max:255',
             'ot' => 'nullable|string|max:255',
@@ -199,6 +201,9 @@ class PresupuestoController extends Controller
         $dobleEnvio = Presupuesto::where('proyecto_id', $proyectoId)
             ->where('cliente_id', $validated['cliente_id'])
             ->where('total', $validated['total'])
+            ->when(array_key_exists('titulo', $validated) && $validated['titulo'] !== null,
+                fn ($query) => $query->where('titulo', $validated['titulo']),
+                fn ($query) => $query->whereNull('titulo'))
             ->where('created_at', '>=', Carbon::now()->subSeconds(10))
             ->first();
 
@@ -398,14 +403,11 @@ class PresupuestoController extends Controller
             abort(404);
         }
 
-        $estado = (string) ($presupuesto->estado ?: 'pendiente');
-        if (in_array($estado, ['aceptado', 'rechazado'], true)) {
-            return redirect()->route('presupuestos.show', $presupuesto)
-                ->with('error', 'No se pueden editar presupuestos ' . $estado . 's.');
+        if ($presupuesto->pedidoCliente()->exists()) {
+            return redirect()->route('presupuestos.show', $presupuesto)->with('error', 'No se puede editar un presupuesto que ya tiene un pedido asociado.');
         }
 
         $clientes = Cliente::where('proyecto_id', $proyectoId)->orderBy('empresa_nombre')->get();
-        $siguienteNumero = $this->nextNumeroPresupuestoCorrelativo($proyectoId)['numero'];
         
         // 1. Añadimos la consulta para obtener los Centros de Coste
         $centrosCoste = CentroCoste::orderBy('codigo')->get();
@@ -415,7 +417,7 @@ class PresupuestoController extends Controller
         }
 
         // 2. Añadimos 'centrosCoste' a la función compact() para enviarlo a la vista
-        return view('presupuestos.edit', compact('presupuesto', 'clientes', 'siguienteNumero', 'centrosCoste'));
+        return view('presupuestos.edit', compact('presupuesto', 'clientes', 'centrosCoste'));
     }
     public function editCorrelativo(Request $request)
     {
@@ -454,9 +456,14 @@ class PresupuestoController extends Controller
         $this->authorize('presupuestos.manage');
 
         $proyectoId = $this->resolveProyectoForCorrelativo($request);
+        $formatoAnterior = $this->getCorrelativoFormato($proyectoId);
+        $nextAnterior = DB::table('contadores')
+            ->where('proyecto_id', $proyectoId)
+            ->where('clave', 'presupuestos_next_correlativo')
+            ->value('valor');
 
         $validated = $request->validate([
-            'formato' => ['required', 'string', 'max:100', 'regex:/^.+-0000$/'],
+            'formato' => ['required', 'string', 'max:100'],
             'next' => ['required', 'integer', 'min:1'],
         ]);
 
@@ -471,6 +478,27 @@ class PresupuestoController extends Controller
         $this->setCorrelativoFormato($proyectoId, $formato);
         $this->setContadorValue($proyectoId, 'presupuestos_next_correlativo', $next);
 
+        if (function_exists('activity')) {
+            activity('presupuestos')
+                ->causedBy($request->user())
+                ->event('PRESUPUESTO_NUMERO_OVERRIDE')
+                ->withProperties([
+                    'reference_name' => 'Correlativo de presupuestos',
+                    'proyecto_id' => $proyectoId,
+                    'old' => [
+                        'formato' => $formatoAnterior,
+                        'next' => $nextAnterior,
+                    ],
+                    'attributes' => [
+                        'formato' => $formato,
+                        'next' => $next,
+                    ],
+                    'ip' => $request->ip(),
+                    'user_agent' => $request->userAgent(),
+                ])
+                ->log('PRESUPUESTO_NUMERO_OVERRIDE');
+        }
+
         return redirect()->route('presupuestos.index')->with('success', 'Correlativo actualizado. Siguiente número: ' . $this->formatCorrelativoNumero($formato, $next));
     }
 
@@ -483,12 +511,6 @@ class PresupuestoController extends Controller
 
         if ((int) $presupuesto->proyecto_id !== (int) $proyectoId) {
             abort(404);
-        }
-
-        $estado = (string) ($presupuesto->estado ?: 'pendiente');
-        if (in_array($estado, ['aceptado', 'rechazado'], true)) {
-            return redirect()->route('presupuestos.show', $presupuesto)
-                ->with('error', 'No se pueden editar presupuestos ' . $estado . 's.');
         }
 
         $validated = $request->validate([
@@ -507,13 +529,15 @@ class PresupuestoController extends Controller
         // --- GUARDIA DE LA MURALLA ---
         $this->authorize('presupuestos.manage');
 
-        $proyectoId = $presupuesto->proyecto_id ?: $this->resolveActiveProyectoId($request);
+        $proyectoId = $this->resolveActiveProyectoId($request);
 
         if ((int) $presupuesto->proyecto_id !== (int) $proyectoId) {
             abort(404);
         }
 
-        $user = $request->user();
+        if ($presupuesto->pedidoCliente()->exists()) {
+            return redirect()->route('presupuestos.show', $presupuesto)->with('error', 'No se puede editar un presupuesto que ya tiene un pedido asociado.');
+        }
 
         // Reglas base
         $rules = [
@@ -540,7 +564,9 @@ class PresupuestoController extends Controller
         $rules['fecha'] = 'required|date';
         $rules['cliente_id'] = [
             'required',
-            Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)),
+            Rule::exists('clientes', 'id')->where(fn ($query) => $query
+                ->where('proyecto_id', $proyectoId)
+                ->whereNull('deleted_at')),
         ];
         $rules['titulo'] = 'nullable|string|max:255';
         $rules['ot'] = 'nullable|string|max:255';
@@ -570,8 +596,8 @@ class PresupuestoController extends Controller
         $updateData = [
             'lista_articulos' => $articulosNormalizados ?: null,
             'total' => round($totalComputed, 2),
-            'validez_oferta' => $validated['validez_oferta'] ?? $presupuesto->validez_oferta ?? null,
-            'exclusiones' => $validated['exclusiones'] ?? $presupuesto->exclusiones ?? null,
+            'validez_oferta' => trim((string) ($validated['validez_oferta'] ?? '')) ?: null,
+            'exclusiones' => trim((string) ($validated['exclusiones'] ?? '')) ?: null,
             'descripcion_general' => $validated['descripcion_general'] ?? null, // <--- NUEVO CAMPO AÑADIDO
             'solicitante' => $validated['solicitante'] ?? null, 
             'destinatario' => $validated['destinatario'] ?? null, 
@@ -657,7 +683,7 @@ class PresupuestoController extends Controller
         return redirect()->route('presupuestos.index')->with('success', 'Presupuesto eliminado');
     }
 
-    private function nextNumeroPresupuestoCorrelativo(int $proyectoId, bool $consume = false): array
+    private function nextNumeroPresupuestoCorrelativo(int $proyectoId): array
     {
         $formato = $this->getCorrelativoFormato($proyectoId);
         $maxNumero = $this->maxCorrelativoForFormato($proyectoId, $formato);
@@ -671,10 +697,6 @@ class PresupuestoController extends Controller
 
         if ($override !== null && is_numeric($override) && (int) $override > 0) {
             $next = max($next, (int) $override);
-        }
-
-        if ($consume) {
-            $this->setContadorValue($proyectoId, 'presupuestos_next_correlativo', $next + 1);
         }
 
         return [
@@ -698,7 +720,7 @@ class PresupuestoController extends Controller
             $formato = trim((string) substr($storedKey, strlen('presupuestos_formato_correlativo:')));
         }
 
-        if ($formato === '' || !preg_match('/^.+-0000$/', $formato)) {
+        if ($formato === '') {
             return 'PR' . now()->format('Y') . '-0000';
         }
 
@@ -727,11 +749,13 @@ class PresupuestoController extends Controller
 
     private function correlativoStatsForFormato(int $proyectoId, string $formato): array
     {
-        $prefix = substr($formato, 0, -4);
-        $regex = '/^' . preg_quote($prefix, '/') . '(\d{4})$/';
+        $regex = $this->correlativoPattern($formato);
+        $likePrefix = str_contains($formato, '0000')
+            ? substr($formato, 0, strpos($formato, '0000'))
+            : $formato;
 
         $numeros = Presupuesto::where('proyecto_id', $proyectoId)
-            ->where('numero', 'like', $prefix . '%')
+            ->where('numero', 'like', $likePrefix . '%')
             ->pluck('numero');
 
         $max = 0;
@@ -751,7 +775,7 @@ class PresupuestoController extends Controller
 
         $ultimos = Presupuesto::query()
             ->where('proyecto_id', $proyectoId)
-            ->where('numero', 'like', $prefix . '%')
+            ->where('numero', 'like', $likePrefix . '%')
             ->orderByDesc('fecha')
             ->orderByDesc('id')
             ->get(['id', 'numero', 'fecha'])
@@ -768,21 +792,33 @@ class PresupuestoController extends Controller
 
     private function formatCorrelativoNumero(string $formato, int $correlativo): string
     {
-        $prefix = substr($formato, 0, -4);
+        $padded = str_pad((string) max(0, $correlativo), 4, '0', STR_PAD_LEFT);
 
-        return $prefix . str_pad((string) max(0, $correlativo), 4, '0', STR_PAD_LEFT);
+        return str_contains($formato, '0000')
+            ? str_replace('0000', $padded, $formato)
+            : $formato . $padded;
     }
 
     private function extractCorrelativoFromNumero(string $formato, string $numero): ?int
     {
-        $prefix = substr($formato, 0, -4);
-        $pattern = '/^' . preg_quote($prefix, '/') . '(\d{4})$/';
+        $pattern = $this->correlativoPattern($formato);
 
         if (preg_match($pattern, $numero, $matches) !== 1) {
             return null;
         }
 
         return (int) $matches[1];
+    }
+
+    private function correlativoPattern(string $formato): string
+    {
+        if (str_contains($formato, '0000')) {
+            [$prefix, $suffix] = explode('0000', $formato, 2);
+
+            return '/^' . preg_quote($prefix, '/') . '(\d{4})' . preg_quote($suffix, '/') . '$/';
+        }
+
+        return '/^' . preg_quote($formato, '/') . '(\d+)' . '$/';
     }
 
     private function setCorrelativoFormato(int $proyectoId, string $formato): void

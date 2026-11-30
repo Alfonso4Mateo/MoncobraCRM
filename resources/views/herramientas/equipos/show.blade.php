@@ -10,6 +10,9 @@
             <p>Ficha técnica, estado del equipo e historial de incidencias.</p>
         </div>
         <div class="asset-detail-actions">
+            <button type="button" class="detail-btn detail-btn-soft js-start-erp-tour" data-tour="equipos-show" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('equipos.index') }}" class="detail-btn detail-btn-soft">
                 <i class="fas fa-arrow-left"></i> Volver
             </a>
@@ -242,7 +245,12 @@
 <!-- Modal para registrar un nuevo evento/incidencia -->
 <div class="detail-modal" id="event-modal">
     <div class="detail-dialog">
-        <h2>Añadir incidencia o parte IT</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+            <h2 style="margin: 0;">Añadir incidencia o parte IT</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-evento" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p>Documenta mantenimientos, reparaciones o entregas. Puedes adjuntar un PDF o imagen como comprobante.</p>
         
         {{-- IMPORTANTE: enctype="multipart/form-data" es clave para que el controlador reciba el archivo --}}
@@ -310,3 +318,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

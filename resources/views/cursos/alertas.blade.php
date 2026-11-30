@@ -10,7 +10,12 @@
                     <h3 class="card-title mb-0">Alertas de caducidad</h3>
                     <small class="text-muted">Cursos en aviso y caducados</small>
                 </div>
-                <a href="{{ route('cursos.index') }}" class="btn btn-sm btn-outline-primary">Volver al catálogo</a>
+                <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                    <button type="button" class="btn btn-sm btn-outline-secondary js-start-erp-tour" data-tour="cursos-alertas" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <a href="{{ route('cursos.index') }}" class="btn btn-sm btn-outline-primary">Volver al catálogo</a>
+                </div>
             </div>
 
             <div class="card-body table-responsive p-0">
@@ -51,4 +56,8 @@
             </div>
         </div>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

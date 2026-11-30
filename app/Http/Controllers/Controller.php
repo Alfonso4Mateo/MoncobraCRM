@@ -49,6 +49,45 @@ class Controller extends BaseController
     }
 
     /**
+     * Resolve active proyecto for landing/read views.
+     * Auto-selects and stores the first accessible proyecto in session if none is active.
+     */
+    protected function resolveOrInitActiveProyectoId(Request $request): int
+    {
+        $user = $request->user();
+
+        if (!$user) {
+            return 0;
+        }
+
+        $activeProyectoId = (int) $request->session()->get('active_proyecto_id');
+
+        if ($activeProyectoId > 0) {
+            $hasAccess = $user->role === 'superadmin'
+                || $user->proyectos()->where('proyectos.id', $activeProyectoId)->exists();
+
+            if ($hasAccess) {
+                return $activeProyectoId;
+            }
+
+            // Si tenía en sesión un proyecto al que ya no tiene acceso, lo limpiamos.
+            $request->session()->forget('active_proyecto_id');
+        }
+
+        $fallbackProyectoId = $user->role === 'superadmin'
+            ? (int) Proyecto::query()->orderBy('id')->value('id')
+            : (int) $user->proyectos()->orderBy('proyectos.id')->value('proyectos.id');
+
+        if ($fallbackProyectoId > 0) {
+            $request->session()->put('active_proyecto_id', $fallbackProyectoId);
+
+            return $fallbackProyectoId;
+        }
+
+        return 0;
+    }
+
+    /**
      * Resolve a proyecto for admin adjustment screens even when no active proyecto is selected.
      */
     protected function resolveProyectoForCorrelativo(Request $request): int

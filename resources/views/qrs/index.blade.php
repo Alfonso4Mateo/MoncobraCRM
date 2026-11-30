@@ -7,7 +7,10 @@
         <div class="col-sm-6">
             <h1><i class="fas fa-qrcode mr-2"></i> Explorador de Códigos QR</h1>
         </div>
-        <div class="col-sm-6 text-right">
+        <div class="col-sm-6 d-flex flex-wrap justify-content-sm-end align-items-center" style="gap: 8px;">
+            <button type="button" class="btn btn-outline-secondary js-start-erp-tour" data-tour="qrs-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#modalGenerarQr">
                 <i class="fas fa-plus-circle"></i> Generar Nuevo QR
             </button>
@@ -202,6 +205,9 @@
             <div class="modal-content">
                 <div class="modal-header bg-primary">
                     <h5 class="modal-title"><i class="fas fa-qrcode mr-2"></i> Crear Nuevo Código QR</h5>
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-qr-generar" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
                     <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
@@ -251,6 +257,9 @@
             <div class="modal-content">
                 <div class="modal-header bg-secondary">
                     <h5 class="modal-title"><i class="fas fa-folder-plus mr-2"></i> Crear Nueva Carpeta</h5>
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-qr-carpeta" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
                     <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
                         <span aria-hidden="true">&times;</span>
                     </button>
@@ -286,6 +295,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     function imprimirQr(urlImagen, titulo) {
         const ventana = window.open('', '_blank', 'width=600,height=600');

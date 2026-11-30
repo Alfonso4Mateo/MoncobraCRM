@@ -16,6 +16,10 @@
                 <p class="proyecto-edit-subtitle">Ajusta la información del proyecto y gestiona su imagen de portada.</p>
             </div>
             <div class="proyecto-edit-header-actions">
+                <button type="button" class="btn-back-proyecto-edit js-start-erp-tour" data-tour="proyecto-edit" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i>
+                    ¿Cómo funciona?
+                </button>
                 <a href="{{ route('herramientas.proyectos.show', $proyecto) }}" class="btn-back-proyecto-edit">
                     <i class="fas fa-arrow-left"></i>
                     Volver al detalle
@@ -137,4 +141,8 @@
             </div>
         </form>
     </div>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

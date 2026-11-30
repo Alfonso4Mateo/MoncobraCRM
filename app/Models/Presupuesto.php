@@ -89,6 +89,16 @@ class Presupuesto extends Model
         return $this->hasOne(PedidoCliente::class, 'presupuesto_id');
     }
 
+    public function bolsa(): HasOne
+    {
+        return $this->hasOne(Bolsa::class, 'presupuesto_id');
+    }
+
+    public function bolsas(): HasMany
+    {
+        return $this->hasMany(Bolsa::class, 'presupuesto_id');
+    }
+
     /**
      * Compatibilidad con código anterior que esperaba el nombre plural.
      */
@@ -174,8 +184,14 @@ class Presupuesto extends Model
                 'articulo', 
                 'descripcion', 
                 'cantidad', 
+                'medida',
+                'unidad',
+                'margen',
+                'total',
                 'precio_unitario', 
-                'precio_con_margen'
+                'precio_con_margen',
+                'uid',
+                'modo_consumo'
             ])->toArray();
         })->toArray();
     }

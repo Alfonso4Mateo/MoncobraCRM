@@ -43,6 +43,7 @@ body,
     height: 320px;
     background: radial-gradient(circle, rgba(31, 95, 139, .18) 0%, rgba(31, 95, 139, 0) 70%);
     z-index: 0;
+    pointer-events: none;
 }
 
 .docs-hero {

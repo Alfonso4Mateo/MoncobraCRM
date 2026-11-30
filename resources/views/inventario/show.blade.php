@@ -22,7 +22,10 @@
                 <h1 style="margin: 0.25rem 0;">Ver Ítem de Inventario</h1>
                 <p style="margin: 0;">Detalle completo del registro seleccionado — solo lectura.</p>
             </div>
-            <div>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-show" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                     <i class="fas fa-arrow-left"></i> Volver al Inventario
                 </a>
@@ -190,4 +193,8 @@
             </aside>
         </div>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

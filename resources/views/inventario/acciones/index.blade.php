@@ -26,7 +26,10 @@
             <h1 class="kardex-title">Registro de Acciones de Inventario</h1>
             <p class="kardex-subtitle">Historial completo de salidas, entradas, traslados y trazabilidad del Kardex.</p>
         </div>
-        <div>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-acciones-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                 <i class="fas fa-arrow-left"></i> Volver al Inventario
             </a>
@@ -193,4 +196,8 @@
         </div>
     </div>
 </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

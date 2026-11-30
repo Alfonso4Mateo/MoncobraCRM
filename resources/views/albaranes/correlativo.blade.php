@@ -8,10 +8,15 @@
 
 @section('content')
     <section class="corr-page">
-        <header class="corr-hero">
-            <p class="corr-eyebrow">Ajustes avanzados</p>
-            <h1 class="corr-title">Correlativo de albaranes</h1>
-            <p class="corr-subtitle">Configura el prefijo, la posición y el siguiente número para mantener un flujo ordenado de documentos de entrega.</p>
+        <header class="corr-hero d-flex flex-wrap justify-content-between align-items-start" style="gap:12px;">
+            <div>
+                <p class="corr-eyebrow">Ajustes avanzados</p>
+                <h1 class="corr-title">Correlativo de albaranes</h1>
+                <p class="corr-subtitle">Configura el prefijo, la posición y el siguiente número para mantener un flujo ordenado de documentos de entrega.</p>
+            </div>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="albaranes-correlativo" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
         </header>
 
         <article class="corr-card">
@@ -53,7 +58,7 @@
                 <div class="corr-field">
                     <label for="formato" class="corr-label">Formato base</label>
                     <input type="text" id="formato" name="formato" class="corr-input" value="{{ old('formato', $formatoActual) }}" placeholder="A0000-26" required>
-                    <p class="corr-help">Debe contener <strong>0000</strong> (cuatro ceros) donde quieras que vaya el número. Ejemplo: <strong>A0000-26</strong>.</p>
+                    <p class="corr-help">Puedes incluir <strong>0000</strong> donde quieras el número, o usar un prefijo literal al que se añadirá el correlativo. Ejemplos: <strong>A0000-26</strong> y <strong>2026_TAU_WK46_PSM</strong>.</p>
                     @error('formato')
                         <p class="corr-error">{{ $message }}</p>
                     @enderror
@@ -78,6 +83,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const formatoInput = document.getElementById('formato');
@@ -88,12 +94,14 @@
             const formato = formatoInput.value.trim();
             const next = parseInt(nextInput.value) || 0;
 
-            if (formato.includes('0000')) {
+            if (formato) {
                 const paddedNext = String(next).padStart(4, '0');
-                previewText.textContent = formato.replace('0000', paddedNext);
+                previewText.textContent = formato.includes('0000')
+                    ? formato.replace('0000', paddedNext)
+                    : formato + paddedNext;
                 previewText.style.color = "inherit";
             } else {
-                previewText.textContent = 'El formato debe contener obligatoriamente "0000" (ej: A0000-26)';
+                previewText.textContent = 'Introduce un formato base';
                 previewText.style.color = "red";
             }
         }

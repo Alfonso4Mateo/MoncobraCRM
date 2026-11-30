@@ -8,9 +8,14 @@
             <h1 class="m-0 text-dark">Gestión de Centros de Coste (CC)</h1>
             <p class="text-muted mt-1 mb-0">Añade o elimina los códigos que aparecerán en los presupuestos.</p>
         </div>
-        <a href="{{ route('presupuestos.index') }}" class="btn btn-outline-secondary">
-            <i class="fas fa-arrow-left"></i> Volver a presupuestos
-        </a>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="presupuestos-centros-costes" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <a href="{{ route('presupuestos.index') }}" class="btn btn-outline-secondary">
+                <i class="fas fa-arrow-left"></i> Volver a presupuestos
+            </a>
+        </div>
     </div>
 @endsection
 
@@ -106,4 +111,8 @@
         </div>
         
     </div>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

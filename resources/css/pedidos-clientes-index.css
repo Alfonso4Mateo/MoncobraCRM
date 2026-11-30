@@ -22,54 +22,60 @@ body,
 }
 
 .content-header {
-    padding: 30px 28px 0 !important;
+    padding: 18px 20px 0 !important;
 }
 
 .content {
-    padding: 18px 28px 40px !important;
+    padding: 12px 20px 28px !important;
 }
 
 .pedidos-clientes-header {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
-    gap: 18px;
-    margin-bottom: 18px;
+    gap: 14px;
+    margin-bottom: 14px;
 }
 
 .pedidos-clientes-header__copy h1 {
     margin: 0;
     color: var(--pedido-text);
-    font-size: 1.7rem;
+    font-size: 1.5rem;
     font-weight: 800;
     letter-spacing: -0.03em;
 }
 
 .pedidos-clientes-header__copy p {
-    margin: 5px 0 0;
+    margin: 4px 0 0;
     color: var(--pedido-muted);
-    font-size: .92rem;
+    font-size: .85rem;
+}
+
+.pedidos-clientes-header__actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
 }
 
 .pedidos-clientes-create-btn {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
-    min-height: 38px;
-    padding: 0 16px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, var(--pedido-primary) 0%, #173d68 100%);
+    gap: 8px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     color: #fff !important;
-    font-size: .84rem;
+    font-size: .86rem;
     font-weight: 700;
     text-decoration: none !important;
-    box-shadow: 0 12px 24px rgba(15, 47, 83, .18);
+    box-shadow: 0 10px 20px rgba(37, 99, 235, .22);
     transition: transform .18s ease, box-shadow .18s ease;
 }
 
 .pedidos-clientes-create-btn:hover {
     transform: translateY(-1px);
-    box-shadow: 0 16px 30px rgba(15, 47, 83, .24);
+    box-shadow: 0 14px 26px rgba(37, 99, 235, .28);
     color: #fff !important;
 }
 
@@ -98,12 +104,12 @@ body,
 .pedido-stat-card {
     position: relative;
     overflow: hidden;
-    min-height: 140px;
-    padding: 18px 18px 16px;
-    border-radius: var(--pedido-radius);
+    min-height: 98px;
+    padding: 14px 16px 12px;
+    border-radius: 16px;
     background: var(--pedido-card);
-    border: 1px solid var(--pedido-border);
-    box-shadow: var(--pedido-shadow);
+    border: 1px solid #e3e9f3;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, .05);
 }
 
 .pedido-stat-card::before {
@@ -159,16 +165,16 @@ body,
 }
 
 .pedido-stat-card__value {
-    margin-top: 18px;
+    margin-top: 10px;
     color: var(--pedido-text);
-    font-size: 2.2rem;
+    font-size: 1.65rem;
     line-height: 1;
     font-weight: 800;
     letter-spacing: -0.04em;
 }
 
 .pedido-stat-card__value--currency {
-    font-size: 2rem;
+    font-size: 1.55rem;
 }
 
 .pedido-stat-card__note {
@@ -205,7 +211,7 @@ body,
     border: 1px solid var(--pedido-border);
     border-radius: var(--pedido-radius);
     box-shadow: var(--pedido-shadow);
-    overflow: hidden;
+    overflow: visible;
 }
 
 .pedidos-clientes-card__header {
@@ -358,24 +364,25 @@ body,
 }
 
 .pedidos-clientes-table thead th {
-    padding: 14px 20px !important;
+    padding: 10px 8px !important;
     border-top: 0 !important;
     border-bottom: 1px solid var(--pedido-border) !important;
     background: #f8fbff !important;
     color: #65758c !important;
-    font-size: .67rem !important;
+    font-size: .63rem !important;
     font-weight: 800 !important;
-    letter-spacing: .1em !important;
+    letter-spacing: .06em !important;
     text-transform: uppercase !important;
     white-space: nowrap !important;
 }
 
 .pedidos-clientes-table tbody td {
-    padding: 18px 20px !important;
+    padding: 10px 8px !important;
     vertical-align: middle !important;
     border-top: 1px solid #eef3f8 !important;
     color: var(--pedido-text) !important;
     background: #fff !important;
+    font-size: .78rem !important;
 }
 
 .pedidos-clientes-table tbody tr:hover td {
@@ -399,12 +406,12 @@ body,
 .pedido-albaran-btn {
     display: inline-flex;
     align-items: center;
-    gap: 8px;
-    min-height: 36px;
-    padding: 0 12px;
-    border-radius: 8px;
+    gap: 5px;
+    min-height: 28px;
+    padding: 0 8px;
+    border-radius: 7px;
     border: 1px solid transparent;
-    font-size: .84rem;
+    font-size: .74rem;
     font-weight: 700;
     text-decoration: none !important;
     transition: all .18s ease;
@@ -450,24 +457,24 @@ body,
 
 .pedido-client-cell strong {
     color: #0f172a;
-    font-size: .92rem;
+    font-size: .8rem;
     font-weight: 700;
 }
 
 .pedido-client-cell span {
     color: var(--pedido-muted);
-    font-size: .8rem;
+    font-size: .72rem;
 }
 
 .pedido-ot-pill {
     display: inline-flex;
     align-items: center;
-    min-height: 24px;
-    padding: 0 9px;
+    min-height: 21px;
+    padding: 0 7px;
     border-radius: 999px;
     background: #edf2f7;
     color: #4b627d;
-    font-size: .7rem;
+    font-size: .66rem;
     font-weight: 800;
     letter-spacing: .04em;
 }
@@ -480,10 +487,10 @@ body,
 .pedido-chip {
     display: inline-flex;
     align-items: center;
-    min-height: 24px;
-    padding: 0 9px;
+    min-height: 21px;
+    padding: 0 7px;
     border-radius: 999px;
-    font-size: .67rem;
+    font-size: .63rem;
     font-weight: 800;
     letter-spacing: .04em;
     text-transform: uppercase;
@@ -755,10 +762,10 @@ body,
 /* Estado change button styling */
 /* Action buttons styling */
 .presupuesto-action-btn {
-    width: 38px;
-    height: 38px;
+    width: 30px;
+    height: 30px;
     border: 1px solid #e2e8f0;
-    border-radius: 12px;
+    border-radius: 8px;
     background: #fff;
     color: #64748b;
     text-decoration: none !important;
@@ -775,7 +782,7 @@ body,
 }
 
 .presupuesto-action-btn i {
-    font-size: .9rem;
+    font-size: .78rem;
 }
 
 .presupuesto-action-btn--view:hover,
@@ -784,8 +791,8 @@ body,
 }
 
 .presupuesto-action-btn--state {
-    width: 38px;
-    height: 38px;
+    width: 30px;
+    height: 30px;
     border: 1px solid #e2e8f0;
     border-radius: 6px;
     background: #fff;
@@ -981,43 +988,48 @@ body,
 }
 
 .presupuesto-dropdown {
+    position: relative;
     display: inline-flex;
 }
 
 .presupuesto-dropdown .dropdown-menu {
     padding: 8px;
+    min-width: 190px;
     border: 1px solid #e2e8f0;
     border-radius: 14px;
-    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
+    z-index: 1050;
 }
 
 .presupuesto-dropdown .dropdown-header {
     padding: 8px 10px;
     margin: 0;
     color: #94a3b8;
-    font-size: 0.75rem;
+    font-size: 0.72rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.06em;
     border-bottom: 1px solid #f1f5f9;
 }
 
 .presupuesto-dropdown .dropdown-item {
+    border-radius: 10px;
     padding: 8px 10px;
     border: 0;
     background: transparent;
-    color: #475569;
-    font-size: 0.87rem;
-    font-weight: 500;
+    color: #1f2937;
+    font-size: 0.85rem;
+    font-weight: 700;
     cursor: pointer;
     transition: all 0.15s ease;
     width: 100%;
     text-align: left;
 }
 
-.presupuesto-dropdown .dropdown-item:hover {
+.presupuesto-dropdown .dropdown-item:hover,
+.presupuesto-dropdown .dropdown-item:focus {
     background: #f8fafc;
-    color: #1e293b;
+    color: #2563eb;
 }
 
 /* ========================================

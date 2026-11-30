@@ -528,6 +528,10 @@
             </div>
 
             <div class="inventory-hero-actions">
+                <button type="button" class="inventory-secondary-action js-start-erp-tour" data-tour="inventario-movimientos" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i>
+                    ¿Cómo funciona?
+                </button>
                 @if(auth()->user()->role === 'admin' || auth()->user()->role === 'superadmin')
                     <a href="{{ route('clases.index') }}" class="inventory-secondary-action" title="Gestionar categorías de ítems">
                         <i class="fas fa-tags"></i>
@@ -830,6 +834,9 @@
                     <p id="modalVariantesSubtitulo">Código maestro: —</p>
                 </div>
                 <div class="d-flex align-items-center" style="gap: 0.6rem;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-inv-variantes" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
                     <a href="#" id="btnEditarPadreModal" class="inventory-secondary-action">
                         <i class="fas fa-pen"></i> Editar matriz
                     </a>
@@ -954,6 +961,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     @php
         $gruposModalJs = collect($inventarios->items())->values()->map(function ($grupo) {
             return [

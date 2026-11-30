@@ -66,6 +66,9 @@
                     </div>
                 </div>
                 <div class="d-flex align-items-center flex-wrap" style="gap: 12px;">
+                    <button type="button" class="cursos-btn cursos-btn--soft js-start-erp-tour" data-tour="cursos-show" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle mr-2"></i> ¿Cómo funciona?
+                    </button>
                     @can('cursos.edit')
                         <a href="{{ route('cursos.gestion') }}" class="cursos-btn cursos-btn--soft">
                             <i class="fas fa-arrow-left mr-2"></i> Volver a gestión
@@ -236,9 +239,14 @@
 
     <div class="curso-modal-overlay" id="history-modal" aria-hidden="true" role="dialog" aria-modal="true">
         <div class="curso-modal-panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; margin-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; margin-bottom: 15px; gap: 8px;">
                 <h3 style="font-size: 1.1rem; font-weight: 800; color: #173e67; margin: 0;">Historial de Renovaciones</h3>
-                <button type="button" data-close-history style="background:none; border:none; font-size:1.2rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-curso-historial" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" data-close-history style="background:none; border:none; font-size:1.2rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+                </div>
             </div>
             
             <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 15px;">
@@ -252,6 +260,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const btnsOpen = document.querySelectorAll('.js-open-history');

@@ -147,6 +147,9 @@
                 <p>Registra los Equipos de Protección Individual y vincúlalos con el almacén para asignarlos después en cada Perfil Formativo.</p>
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="erp-ghost-btn js-start-erp-tour" data-tour="epis-index" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 @canany(['cursos.normas', 'cursos.edit', 'cursos.view'])
                     <a href="{{ route('puestos.index') }}" class="erp-ghost-btn">
                         <i class="fas fa-sitemap"></i> Ir a Perfiles Formativos
@@ -217,11 +220,16 @@
     <!-- Modal para Crear EPI -->
     <div class="erp-modal-overlay" id="modal-create-epi">
         <div class="erp-modal-panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; gap: 8px;">
                 <h3 style="margin: 0; font-weight: 800; color: #173e67;">Crear Nuevo Ítem EPI</h3>
-                <button type="button" id="btn-close-modal" style="background: none; border: none; font-size: 1.2rem; color: #64748b; cursor: pointer;">
-                    <i class="fas fa-times"></i>
-                </button>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-epi-crear" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" id="btn-close-modal" style="background: none; border: none; font-size: 1.2rem; color: #64748b; cursor: pointer;">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
             </div>
 
             <form id="form-create-epi" action="{{ route('epis.store') }}" method="POST">
@@ -336,11 +344,16 @@
     <!-- Modal para Editar EPI -->
     <div class="erp-modal-overlay" id="modal-edit-epi">
         <div class="erp-modal-panel">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; gap: 8px;">
                 <h3 style="margin: 0; font-weight: 800; color: #173e67;">Editar Ítem EPI</h3>
-                <button type="button" id="btn-close-edit-modal" style="background: none; border: none; font-size: 1.2rem; color: #64748b; cursor: pointer;">
-                    <i class="fas fa-times"></i>
-                </button>
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-epi-editar" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" id="btn-close-edit-modal" style="background: none; border: none; font-size: 1.2rem; color: #64748b; cursor: pointer;">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
             </div>
 
             <form id="form-edit-epi" action="" method="POST">
@@ -470,6 +483,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';

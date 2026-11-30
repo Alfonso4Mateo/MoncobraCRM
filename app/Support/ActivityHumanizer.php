@@ -70,6 +70,7 @@ class ActivityHumanizer
         'estado' => 'Estado',
         'total' => 'Importe total',
         'importe' => 'Importe',
+        'importe_imputado' => 'Importe imputado',
         'importe_asignado' => 'Importe asignado',
         'importe_objetivo' => 'Importe objetivo',
         'precio_unitario' => 'Precio unitario',
@@ -131,13 +132,23 @@ class ActivityHumanizer
         'categoria' => 'Categoría',
         'descripcion' => 'Descripción',
         'email' => 'Correo electrónico',
+        'con_portada' => 'Portada',
+        'descripcion_general' => 'Descripción general',
+        'validez_oferta' => 'Validez de la oferta',
+        'exclusiones' => 'Exclusiones',
+        'solicitante' => 'Solicitante',
+        'destinatario' => 'Destinatario',
+        'documento' => 'Tipo de documento',
+        'numero' => 'Número',
+        'numero_correlativo' => 'Correlativo',
+        'parent_id' => 'Presupuesto padre',
     ];
 
     private const BOOLEAN_FIELDS = [
         'bolsa', 'facturado', 'bloqueado', 'activo', 'es_abierta',
-        'apto', 'prl_revisado', 'es_vigente', 'es_obligatorio',
+        'apto', 'prl_revisado', 'es_vigente', 'es_obligatorio', 'con_portada',
     ];
-    private const MONEY_FIELDS = ['total', 'importe', 'precio_unitario', 'importe_asignado', 'importe_objetivo'];
+    private const MONEY_FIELDS = ['total', 'importe', 'importe_imputado', 'precio_unitario', 'importe_asignado', 'importe_objetivo'];
 
     public static function fieldLabel(string $field): string
     {
@@ -264,13 +275,97 @@ class ActivityHumanizer
             return "• {$nombre}{$cat} — Dotación: {$cantidad} " . ((int) $cantidad === 1 ? 'ud.' : 'uds.');
         }
 
-        $description = $item['descripcion'] ?? $item['nombre'] ?? 'Artículo';
-        $quantity = $item['cantidad'] ?? 1;
-        $unit = $item['medida'] ?? $item['unidad'] ?? 'und';
-        $price = number_format((float) ($item['precio_unitario'] ?? $item['precio'] ?? 0), 2, ',', '.');
-        $total = number_format((float) ($item['total'] ?? 0), 2, ',', '.');
+        $description = (string) ($item['descripcion'] ?? $item['nombre'] ?? 'Artículo');
+        $quantity = (float) ($item['cantidad'] ?? 1);
+        $unit = (string) ($item['medida'] ?? $item['unidad'] ?? 'und');
+        $priceUnit = (float) ($item['precio_unitario'] ?? $item['precio'] ?? 0);
+        $margin = (float) ($item['margen'] ?? 0);
+        $priceWithMargin = array_key_exists('precio_con_margen', $item)
+            ? (float) $item['precio_con_margen']
+            : round($priceUnit * (1 + $margin / 100), 2);
+        $total = array_key_exists('total', $item)
+            ? (float) $item['total']
+            : round($quantity * $priceWithMargin, 2);
 
-        return '• ' . $description . ' — Cant: ' . $quantity . ' ' . $unit . ' × ' . $price . ' € = ' . $total . ' €';
+        $quantityText = number_format($quantity, 2, ',', '.');
+        $priceText = number_format($priceUnit, 2, ',', '.');
+        $marginText = number_format($margin, 2, ',', '.');
+        $priceWithMarginText = number_format($priceWithMargin, 2, ',', '.');
+        $totalText = number_format($total, 2, ',', '.');
+
+        return "• {$description} — Cant: {$quantityText} {$unit} × {$priceText} € (Margen: {$marginText}%, P. final: {$priceWithMarginText} €) = {$totalText} €";
+    }
+
+    public static function summarizeImputacionesChanges(mixed $oldItems, mixed $newItems): string
+    {
+        $decode = static function (mixed $items): array {
+            if (is_string($items)) {
+                $items = json_decode($items, true);
+            }
+
+            return is_array($items) ? $items : [];
+        };
+
+        $index = static function (array $items): array {
+            $indexed = [];
+            foreach ($items as $i => $item) {
+                if (!is_array($item)) {
+                    continue;
+                }
+                $key = (string) ($item['bolsa_id'] ?? $item['pedido_id'] ?? $i);
+                $indexed[$key] = $item;
+            }
+
+            return $indexed;
+        };
+
+        $old = $index($decode($oldItems));
+        $new = $index($decode($newItems));
+        $cambios = [];
+
+        $formatItem = static function (array $item): string {
+            if (isset($item['pedido_id']) || isset($item['pedido_nombre'])) {
+                $nombre = e((string) ($item['pedido_nombre'] ?? ('Pedido #' . ($item['pedido_id'] ?? '?'))));
+                $importe = number_format((float) ($item['importe_imputado'] ?? 0), 2, ',', '.');
+
+                return "<strong>{$nombre}</strong> — <strong>{$importe} €</strong>";
+            }
+
+            $nombre = e((string) ($item['bolsa_nombre'] ?? ('Bolsa #' . ($item['bolsa_id'] ?? '?'))));
+            $tipo = e((string) ($item['tipo_bolsa'] ?? 'GENERAL'));
+            $importe = number_format((float) ($item['importe_imputado'] ?? 0), 2, ',', '.');
+
+            return "<strong>{$nombre}</strong> ({$tipo}) — <strong>{$importe} €</strong>";
+        };
+
+        foreach (array_diff_key($new, $old) as $item) {
+            $cambios[] = '➕ Añadida: ' . $formatItem($item);
+        }
+
+        foreach (array_diff_key($old, $new) as $item) {
+            $cambios[] = '❌ Eliminada: ' . $formatItem($item);
+        }
+
+        foreach (array_intersect_key($new, $old) as $key => $newItem) {
+            $oldItem = $old[$key];
+            $oldImporte = round((float) ($oldItem['importe_imputado'] ?? 0), 2);
+            $newImporte = round((float) ($newItem['importe_imputado'] ?? 0), 2);
+
+            if ($oldImporte !== $newImporte) {
+                $oldTxt = number_format($oldImporte, 2, ',', '.');
+                $newTxt = number_format($newImporte, 2, ',', '.');
+                if (isset($newItem['pedido_id']) || isset($newItem['pedido_nombre'])) {
+                    $nombre = e((string) ($newItem['pedido_nombre'] ?? ('Pedido #' . ($newItem['pedido_id'] ?? '?'))));
+                    $cambios[] = "✏️ Modificada: <strong>{$nombre}</strong> — {$oldTxt} € → <strong>{$newTxt} €</strong>";
+                } else {
+                    $nombre = e((string) ($newItem['bolsa_nombre'] ?? ('Bolsa #' . ($newItem['bolsa_id'] ?? '?'))));
+                    $tipo = e((string) ($newItem['tipo_bolsa'] ?? 'GENERAL'));
+                    $cambios[] = "✏️ Modificada: <strong>{$nombre}</strong> ({$tipo}) — {$oldTxt} € → <strong>{$newTxt} €</strong>";
+                }
+            }
+        }
+
+        return implode('<br>', $cambios);
     }
 
     public static function summarizeLineChanges(mixed $oldLines, mixed $newLines): string
@@ -301,28 +396,69 @@ class ActivityHumanizer
         $cambios = [];
 
         foreach (array_diff_key($new, $old) as $item) {
-            $cambios[] = '➕ Añadido: ' . ($item['descripcion'] ?? 'Artículo');
+            $cambios[] = '➕ Añadido: ' . e(self::formatLineItem($item));
         }
         foreach (array_diff_key($old, $new) as $item) {
-            $cambios[] = '❌ Eliminado: ' . ($item['descripcion'] ?? 'Artículo');
+            $cambios[] = '❌ Eliminado: ' . e(self::formatLineItem($item));
         }
         foreach (array_intersect_key($new, $old) as $key => $newItem) {
             $oldItem = $old[$key];
-            $hasChanged = (float) ($oldItem['total'] ?? 0) !== (float) ($newItem['total'] ?? 0)
-                || (float) ($oldItem['cantidad'] ?? 0) !== (float) ($newItem['cantidad'] ?? 0)
-                || (float) ($oldItem['precio_unitario'] ?? 0) !== (float) ($newItem['precio_unitario'] ?? 0);
+            $subcambios = [];
 
-            if ($hasChanged) {
-                $cambios[] = '✏️ Modificado: ' . ($newItem['descripcion'] ?? '')
-                    . ' (' . number_format((float) ($oldItem['total'] ?? 0), 2, ',', '.')
-                    . ' € &rarr; ' . number_format((float) ($newItem['total'] ?? 0), 2, ',', '.') . ' €)';
+            $cantidadOld = (float) ($oldItem['cantidad'] ?? 0);
+            $cantidadNew = (float) ($newItem['cantidad'] ?? 0);
+            if ($cantidadOld !== $cantidadNew) {
+                $subcambios[] = 'Cant: ' . number_format($cantidadOld, 2, ',', '.')
+                    . ' → ' . number_format($cantidadNew, 2, ',', '.');
             }
-        }
 
-        if (count($cambios) > 4) {
-            $totalCambios = count($cambios);
-            $cambios = array_slice($cambios, 0, 3);
-            $cambios[] = '... y ' . ($totalCambios - 3) . ' cambios más en líneas';
+            $medidaOld = (string) ($oldItem['medida'] ?? $oldItem['unidad'] ?? '');
+            $medidaNew = (string) ($newItem['medida'] ?? $newItem['unidad'] ?? '');
+            if ($medidaOld !== $medidaNew) {
+                $subcambios[] = 'Medida: ' . e($medidaOld ?: 'Vacío')
+                    . ' → ' . e($medidaNew ?: 'Vacío');
+            }
+
+            $precioOld = (float) ($oldItem['precio_unitario'] ?? 0);
+            $precioNew = (float) ($newItem['precio_unitario'] ?? 0);
+            if ($precioOld !== $precioNew) {
+                $subcambios[] = 'P. unit: ' . number_format($precioOld, 2, ',', '.')
+                    . ' € → ' . number_format($precioNew, 2, ',', '.') . ' €';
+            }
+
+            $margenOld = (float) ($oldItem['margen'] ?? 0);
+            $margenNew = (float) ($newItem['margen'] ?? 0);
+            if ($margenOld !== $margenNew) {
+                $subcambios[] = 'Margen: ' . number_format($margenOld, 2, ',', '.') . '%'
+                    . ' → ' . number_format($margenNew, 2, ',', '.') . '%';
+            }
+
+            $precioConMargenOld = array_key_exists('precio_con_margen', $oldItem)
+                ? (float) $oldItem['precio_con_margen']
+                : round($precioOld * (1 + $margenOld / 100), 2);
+            $precioConMargenNew = array_key_exists('precio_con_margen', $newItem)
+                ? (float) $newItem['precio_con_margen']
+                : round($precioNew * (1 + $margenNew / 100), 2);
+            if ($precioConMargenOld !== $precioConMargenNew) {
+                $subcambios[] = 'P. final: ' . number_format($precioConMargenOld, 2, ',', '.')
+                    . ' € → ' . number_format($precioConMargenNew, 2, ',', '.') . ' €';
+            }
+
+            $totalOld = array_key_exists('total', $oldItem)
+                ? (float) $oldItem['total']
+                : round($cantidadOld * $precioConMargenOld, 2);
+            $totalNew = array_key_exists('total', $newItem)
+                ? (float) $newItem['total']
+                : round($cantidadNew * $precioConMargenNew, 2);
+            if ($totalOld !== $totalNew) {
+                $subcambios[] = 'Total: ' . number_format($totalOld, 2, ',', '.')
+                    . ' € → ' . number_format($totalNew, 2, ',', '.') . ' €';
+            }
+
+            if ($subcambios !== []) {
+                $descripcion = e((string) ($newItem['descripcion'] ?? $newItem['nombre'] ?? 'Artículo'));
+                $cambios[] = '✏️ Modificado: ' . $descripcion . ' — ' . implode(' · ', $subcambios);
+            }
         }
 
         return implode('<br>', $cambios);
@@ -382,6 +518,8 @@ class ActivityHumanizer
             'Documento' => 'documento',
             'Epi' => 'equipo EPI',
             'PedidoCliente' => 'pedido',
+            'Bolsa' => 'bolsa global',
+            'LineaBolsa' => 'línea de bolsa',
             'PersonalCurso' => 'formación de trabajador',
             'Presupuesto' => 'presupuesto',
             'Proyecto' => 'proyecto',

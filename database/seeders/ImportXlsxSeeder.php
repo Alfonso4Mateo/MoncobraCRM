@@ -165,7 +165,7 @@ class ImportXlsxSeeder extends Seeder
                     'titulo' => trim((string) ($row['titulo'] ?? '')),
                     'ot' => trim((string) ($row['ot'] ?? '')),
                     'total' => $this->normalizeMoney($row['total'] ?? null),
-                    'estado' => $this->normalizeEstado($row['estado'] ?? null, ['pendiente', 'aceptado', 'rechazado', 'pendiente pedido']),
+                    'estado' => $this->normalizeEstado($row['estado'] ?? null, ['pendiente', 'aceptado', 'rechazado', 'pedido_pendiente']),
                     'validez_oferta' => trim((string) ($row['observaciones'] ?? '')),
                     'exclusiones' => trim((string) ($row['exclusiones'] ?? '')),
                     'lista_articulos' => $details[$numero] ?? [],

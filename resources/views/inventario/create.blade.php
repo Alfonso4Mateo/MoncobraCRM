@@ -67,7 +67,10 @@
                 <h1 class="kardex-title">Nueva Entrada Múltiple de Stock</h1>
                 <p class="kardex-subtitle">Registrar la recepción de artículos o albaranes directamente en el almacén de destino.</p>
             </div>
-            <div class="d-flex align-items-center" style="gap: 0.65rem;">
+            <div class="d-flex flex-wrap align-items-center" style="gap: 0.65rem;">
+                <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-entrada" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                     <i class="fas fa-arrow-left"></i> Volver al Inventario
                 </a>
@@ -229,6 +232,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         (function () {
             const picker = document.getElementById('select_variante_picker');

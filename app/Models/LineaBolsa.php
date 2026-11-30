@@ -96,16 +96,17 @@ class LineaBolsa extends Model
         return (float) $this->partidas()->sum('linea_partida.importe_asignado');
     }
 
-    public function importeConsumidoTotal(): float
+    public function importeConsumidoTotal(?int $excludeAlbaranId = null): float
     {
         return round((float) $this->repartos()
             ->whereHas('albaran', fn ($query) => $query->whereNotIn('estado', ['cancelado', 'rechazado']))
+            ->when($excludeAlbaranId, fn ($query) => $query->where('albaran_id', '!=', $excludeAlbaranId))
             ->sum('importe'), 2);
     }
 
-    public function importeDisponible(): float
+    public function importeDisponible(?int $excludeAlbaranId = null): float
     {
-        return max(0, round($this->importeAsignadoTotal() - $this->importeConsumidoTotal(), 2));
+        return max(0.0, round($this->importeAsignadoTotal() - $this->importeConsumidoTotal($excludeAlbaranId), 2));
     }
 
     public function esPorImporte(): bool

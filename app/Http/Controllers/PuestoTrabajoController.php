@@ -48,7 +48,7 @@ class PuestoTrabajoController extends Controller
     {
         $this->authorize('personal.edit');
 
-        $proyectoId = $this->resolveProyectoForCorrelativo(request());
+        $proyectoId = $this->resolveActiveProyectoId(request());
 
         $puestosTrabajo = PuestoTrabajo::where('proyecto_id', $proyectoId)
             ->withCount([

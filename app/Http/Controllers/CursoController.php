@@ -185,7 +185,7 @@ class CursoController extends Controller
         $this->authorize('cursos.create');
 
         $proyectoId = $this->resolveActiveProyectoId($request);
-        $validated = $this->validateCurso($request);
+        $validated = $this->validateCurso($request, null, [$proyectoId]);
 
         $curso = Curso::create($validated);
         $curso->proyectos()->sync([$proyectoId]);
@@ -211,14 +211,14 @@ class CursoController extends Controller
         abort_unless(auth()->user()?->canAny(['cursos.view', 'cursos.edit']), 403);
         $this->authorizeCursoProyecto($curso);
 
-        $misProyectosIds = $this->getMisProyectosIds();
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
         $curso->load([
-            'personal' => function ($query) use ($misProyectosIds) {
-                if ($misProyectosIds !== null) {
-                    $query->whereHas('proyectos', fn ($proyectoQuery) => $proyectoQuery->whereIn('proyectos.id', $misProyectosIds));
-                }
-                $query->with('puestoTrabajo')->orderBy('name')->orderBy('apellido');
+            'personal' => function ($query) use ($proyectoActivoId) {
+                $query->whereHas('proyectos', fn ($proyectoQuery) => $proyectoQuery->where('proyectos.id', $proyectoActivoId))
+                    ->with('puestoTrabajo')
+                    ->orderBy('name')
+                    ->orderBy('apellido');
             },
         ]);
 
@@ -232,7 +232,12 @@ class CursoController extends Controller
         $this->authorize('cursos.edit');
         $this->authorizeCursoProyecto($curso);
 
-        $validated = $this->validateCurso($request, $curso->id);
+        $cursoProyectoIds = $curso->proyectos()->pluck('proyectos.id')->all();
+        if (empty($cursoProyectoIds)) {
+            $cursoProyectoIds = [$this->resolveProyectoForCorrelativo($request)];
+        }
+
+        $validated = $this->validateCurso($request, $curso->id, $cursoProyectoIds);
 
         $curso->update($validated);
 
@@ -268,13 +273,25 @@ class CursoController extends Controller
         $caducadoSql = "CURDATE() > $caducidadSql";
         $noAptoSql = "(curso_personal.apto = 0 AND curso_personal.fecha_realizacion IS NOT NULL)";
 
-        $misProyectosIds = $this->getMisProyectosIds();
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
         $query = DB::table('curso_personal')
             ->join('personal', 'personal.id', '=', 'curso_personal.personal_id')
             ->join('cursos', 'cursos.id', '=', 'curso_personal.curso_id')
             ->where('personal.activo', true)
             ->whereNotNull('curso_personal.fecha_realizacion')
+            ->whereExists(function ($subQuery) use ($proyectoActivoId) {
+                $subQuery->select(DB::raw(1))
+                    ->from('personal_proyecto')
+                    ->whereColumn('personal_proyecto.personal_id', 'personal.id')
+                    ->where('personal_proyecto.proyecto_id', $proyectoActivoId);
+            })
+            ->whereExists(function ($subQuery) use ($proyectoActivoId) {
+                $subQuery->select(DB::raw(1))
+                    ->from('curso_proyecto')
+                    ->whereColumn('curso_proyecto.curso_id', 'cursos.id')
+                    ->where('curso_proyecto.proyecto_id', $proyectoActivoId);
+            })
             ->where(function ($q) use ($avisoSql, $caducadoSql, $noAptoSql) {
                 $q->whereRaw($noAptoSql)
                     ->orWhere(function ($sub) use ($avisoSql, $caducadoSql) {
@@ -286,15 +303,6 @@ class CursoController extends Controller
                             });
                     });
             });
-
-        if ($misProyectosIds !== null) {
-            $query->whereExists(function ($subQuery) use ($misProyectosIds) {
-                $subQuery->select(DB::raw(1))
-                    ->from('personal_proyecto')
-                    ->whereColumn('personal_proyecto.personal_id', 'personal.id')
-                    ->whereIn('personal_proyecto.proyecto_id', $misProyectosIds);
-            });
-        }
 
         $alertas = $query->selectRaw(
                 "personal.id as personal_id,
@@ -320,9 +328,9 @@ class CursoController extends Controller
         ]);
     }
 
-    private function validateCurso(Request $request, ?int $ignoreId = null): array
+    private function validateCurso(Request $request, ?int $ignoreId = null, ?array $proyectoIds = null): array
     {
-        $misProyectosIds = $this->getMisProyectosIds();
+        $proyectosScopeIds = $proyectoIds ?? $this->getMisProyectosIds();
 
         return $request->validate([
             'categoria' => ['required', 'string', 'max:255'],
@@ -331,12 +339,12 @@ class CursoController extends Controller
                 'string',
                 'max:255',
                 Rule::unique('cursos', 'nombre')
-                    ->where(function ($query) use ($misProyectosIds) {
-                        if ($misProyectosIds !== null) {
-                            $query->whereIn('id', function ($sub) use ($misProyectosIds) {
+                    ->where(function ($query) use ($proyectosScopeIds) {
+                        if ($proyectosScopeIds !== null) {
+                            $query->whereIn('id', function ($sub) use ($proyectosScopeIds) {
                                 $sub->select('curso_id')
                                     ->from('curso_proyecto')
-                                    ->whereIn('proyecto_id', $misProyectosIds);
+                                    ->whereIn('proyecto_id', $proyectosScopeIds);
                             });
                         }
                     })
@@ -370,14 +378,12 @@ class CursoController extends Controller
     {
         abort_unless(auth()->user()?->canAny(['cursos.export', 'cursos.view', 'cursos.edit']), 403);
 
-        $misProyectosIds = $this->getMisProyectosIds();
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
         $curso = Curso::with([
-            'personal' => function ($query) use ($misProyectosIds) {
-                if ($misProyectosIds !== null) {
-                    $query->whereHas('proyectos', fn ($proyectoQuery) => $proyectoQuery->whereIn('proyectos.id', $misProyectosIds));
-                }
-                $query->with('puestoTrabajo')
+            'personal' => function ($query) use ($proyectoActivoId) {
+                $query->whereHas('proyectos', fn ($proyectoQuery) => $proyectoQuery->where('proyectos.id', $proyectoActivoId))
+                    ->with('puestoTrabajo')
                     ->withPivot('fecha_realizacion', 'apto')
                     ->orderBy('name')
                     ->orderBy('apellido');
@@ -471,14 +477,12 @@ class CursoController extends Controller
         abort_unless(auth()->user()?->canAny(['cursos.export', 'cursos.view', 'cursos.edit']), 403);
         $this->authorizeCursoProyecto($curso);
 
-        $misProyectosIds = $this->getMisProyectosIds();
+        $proyectoActivoId = $this->resolveProyectoForCorrelativo(request());
 
         $curso->load([
-            'personal' => function ($query) use ($misProyectosIds) {
-                if ($misProyectosIds !== null) {
-                    $query->whereHas('proyectos', fn ($pq) => $pq->whereIn('proyectos.id', $misProyectosIds));
-                }
-                $query->with('puestoTrabajo')
+            'personal' => function ($query) use ($proyectoActivoId) {
+                $query->whereHas('proyectos', fn ($pq) => $pq->where('proyectos.id', $proyectoActivoId))
+                    ->with('puestoTrabajo')
                     ->withPivot('fecha_realizacion', 'apto')
                     ->orderBy('name')
                     ->orderBy('apellido');
@@ -514,9 +518,17 @@ class CursoController extends Controller
         abort_unless(auth()->user()?->canAny(['cursos.edit', 'cursos.normas']), 403);
         $this->authorizePersonalProyecto($personal);
 
+        $allowedProyectoIds = $personal->proyectos()->pluck('proyectos.id')->map(fn ($id) => (int) $id)->all();
+        $misProyectosIds = $this->getMisProyectosIds();
+        if ($misProyectosIds !== null) {
+            $allowedProyectoIds = array_values(array_intersect($allowedProyectoIds, array_map('intval', $misProyectosIds)));
+        }
+
         $request->validate([
             'puestos' => 'nullable|array',
-            'puestos.*' => 'exists:puestos,id',
+            'puestos.*' => [
+                Rule::exists('puestos', 'id')->where(fn ($q) => $q->whereIn('proyecto_id', $allowedProyectoIds ?: [0])),
+            ],
         ]);
 
         if ($request->has('puestos')) {
@@ -704,8 +716,8 @@ class CursoController extends Controller
         $this->authorize('cursos.alertas');
 
         $request->validate([
-            'dia_envio' => 'required',
-            'hora_envio' => 'required',
+            'dia_envio' => ['required', 'integer', 'min:1', 'max:7'],
+            'hora_envio' => ['required', 'date_format:H:i'],
             'enviar_caducidades' => 'nullable|boolean',
             'enviar_pendientes' => 'nullable|boolean',
         ]);

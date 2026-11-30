@@ -18,6 +18,7 @@ class Bolsa extends Model
     protected $fillable = [
         'id_cliente',
         'proyecto_id',
+        'presupuesto_id',
         'numero',
         'tipo_bolsa',
         'total',
@@ -46,6 +47,76 @@ class Bolsa extends Model
     public function cliente(): BelongsTo
     {
         return $this->belongsTo(Cliente::class, 'id_cliente');
+    }
+
+    public function presupuesto(): BelongsTo
+    {
+        return $this->belongsTo(Presupuesto::class, 'presupuesto_id')->withDefault();
+    }
+
+    public function imputaciones(): HasMany
+    {
+        return $this->hasMany(AlbaranBolsaImputacion::class, 'bolsa_id');
+    }
+
+    /**
+     * Imputaciones activas (sin soft-delete en albarán y en estados computables).
+     */
+    public function imputacionesActivas()
+    {
+        return $this->imputaciones()
+            ->join('albaranes_clientes', 'albaranes_clientes.id', '=', 'albaran_bolsa_imputaciones.albaran_id')
+            ->whereNull('albaranes_clientes.deleted_at')
+            ->whereIn('albaranes_clientes.estado', ['pendiente', 'comprometido', 'facturado']);
+    }
+
+    public function isAbierta(): bool
+    {
+        return false;
+    }
+
+    public function totalPendiente(): float
+    {
+        if ($this->imputaciones()->exists()) {
+            return round((float) $this->imputacionesActivas()
+                ->where('albaranes_clientes.estado', 'pendiente')
+                ->sum('albaran_bolsa_imputaciones.importe_imputado'), 2);
+        }
+
+        return 0.0;
+    }
+
+    public function totalComprometido(): float
+    {
+        if ($this->imputaciones()->exists()) {
+            return round((float) $this->imputacionesActivas()
+                ->where('albaranes_clientes.estado', 'comprometido')
+                ->sum('albaran_bolsa_imputaciones.importe_imputado'), 2);
+        }
+
+        return round(
+            $this->partidas->sum(fn ($partida) => $partida->importeSoloComprometido()),
+            2
+        );
+    }
+
+    public function totalFacturado(): float
+    {
+        if ($this->imputaciones()->exists()) {
+            return round((float) $this->imputacionesActivas()
+                ->where('albaranes_clientes.estado', 'facturado')
+                ->sum('albaran_bolsa_imputaciones.importe_imputado'), 2);
+        }
+
+        return round(
+            $this->partidas->sum(fn ($partida) => $partida->importeFacturado()),
+            2
+        );
+    }
+
+    public function totalConsumido(): float
+    {
+        return round($this->totalPendiente() + $this->totalComprometido() + $this->totalFacturado(), 2);
     }
 
     public function proyecto(): BelongsTo
@@ -108,33 +179,56 @@ class Bolsa extends Model
     }
 
     /**
-     * Calcula el dinero libre (Solo si la bolsa tiene un tope mayor a 0)
+     * Calcula el dinero libre de la bolsa considerando imputaciones activas.
      */
     public function saldoDisponible(): float
     {
         $tope = (float) $this->total;
-        
-        // Si el tope es 0, es una Bolsa Abierta (infinita), no hay concepto de "disponible"
-        if ($tope <= 0) {
-            return 0.0; 
+
+        if ($this->isAbierta()) {
+            return 999999999.0;
         }
 
-        return max(0, round($tope - $this->totalAcumulado(), 2));
+        if ($this->imputaciones()->exists()) {
+            return max(0.0, round($tope - $this->totalConsumido(), 2));
+        }
+
+        return max(0.0, round($tope - $this->totalAcumulado(), 2));
     }
 
-    public function totalFacturado(): float
+    /**
+     * Saldo disponible formateado para la interfaz de usuario.
+     */
+    public function saldoDisponibleUi(): float
     {
-        return round(
-            $this->partidas->sum(fn ($partida) => $partida->importeFacturado()),
-            2
-        );
+        return $this->saldoDisponible();
     }
 
-    public function totalComprometido(): float
+    /**
+     * Total comprometido por partidas (el mayor entre su techo y lo consumido).
+     */
+    public function totalComprometidoPartidas(?int $excluirPedidoId = null): float
     {
-        return round(
-            $this->partidas->sum(fn ($partida) => $partida->importeSoloComprometido()),
-            2
-        );
+        $partidas = $this->relationLoaded('partidas')
+            ? $this->partidas
+            : $this->partidas()->with('albaranesPivot')->get();
+
+        return round((float) $partidas
+            ->when($excluirPedidoId, fn ($c) => $c->reject(fn (PedidoCliente $p) => (int) $p->id === $excluirPedidoId))
+            ->sum(fn (PedidoCliente $p) => max((float) $p->total, $p->importeConsumido())), 2);
     }
+
+    /**
+     * Capacidad restante en la bolsa para crear o aumentar partidas.
+     */
+    public function saldoDisponibleParaPartidas(?int $excluirPedidoId = null): float
+    {
+        $tope = (float) $this->total;
+        if ($tope <= 0) {
+            return 0.0;
+        }
+
+        return max(0.0, round($tope - $this->totalComprometidoPartidas($excluirPedidoId), 2));
+    }
+
 }

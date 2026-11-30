@@ -8,7 +8,10 @@ export default defineConfig({
                 'resources/sass/app.scss',
                 'resources/js/app.js',
                 'resources/js/albaranes-form.js',
+                'resources/js/albaranes-imputacion.js',
+                'resources/js/ayuda-tours.js',
                 'resources/js/bootstrap.js',
+                'resources/js/dashboard-charts.js',
                 
                 // --- Archivos CSS de las vistas (Ordenados alfabéticamente) ---
                 'resources/css/albaran-pdf-viewer.css',
@@ -17,6 +20,8 @@ export default defineConfig({
                 'resources/css/albaranes-form.css',
                 'resources/css/almacenes-create.css',
                 'resources/css/app.css',
+                'resources/css/ayuda.css',
+                'resources/css/bolsas.css',
                 'resources/css/clases-create.css',
                 'resources/css/clases-index.css',
                 'resources/css/clientes-create.css',
@@ -24,6 +29,8 @@ export default defineConfig({
                 'resources/css/clientes-index.css',
                 'resources/css/clientes-show.css',
                 'resources/css/correlativos.css',
+                'resources/css/crm-theme.css',
+                'resources/css/dashboard.css',
                 'resources/css/document-states.css',
                 'resources/css/documentos-create.css',
                 'resources/css/documentos-index.css',

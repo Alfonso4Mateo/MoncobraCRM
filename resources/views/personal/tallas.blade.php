@@ -57,6 +57,10 @@
         </div>
 
         <div class="personal-hero-actions">
+            <button type="button" class="personal-action-btn personal-action-btn--soft js-start-erp-tour" data-tour="personal-tallas" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i>
+                ¿Cómo funciona?
+            </button>
             <a href="{{ route('personal.index') }}" class="personal-action-btn personal-action-btn--soft">
                 <i class="fas fa-arrow-left"></i>
                 Volver al listado
@@ -257,6 +261,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const missingCards = document.querySelectorAll('.js-filter-missing');

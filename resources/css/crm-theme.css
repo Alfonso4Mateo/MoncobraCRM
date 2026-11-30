@@ -1,0 +1,435 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+    --crm-font: 'Manrope', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --crm-navy: #173e67;
+    --crm-navy-dark: #0f2a47;
+    --crm-navy-light: #2f6b9c;
+    --crm-ink: #0f2237;
+    --crm-muted: #667085;
+    --crm-bg: #f4f7fb;
+    --crm-card: #ffffff;
+    --crm-soft: #eef3f8;
+    --crm-line: #e2e8f0;
+    --crm-input-line: #dbe3ef;
+    --crm-radius-sm: 10px;
+    --crm-radius: 14px;
+    --crm-radius-lg: 18px;
+    --crm-shadow: 0 12px 28px rgba(15, 23, 42, 0.05);
+}
+
+/* ==========================================================================
+   BASE GLOBAL
+   ========================================================================== */
+body,
+.wrapper,
+.content-wrapper {
+    font-family: var(--crm-font);
+    color: var(--crm-ink);
+}
+
+.content-wrapper {
+    background: var(--crm-bg);
+}
+
+/* ==========================================================================
+   UTILIDADES CORPORATIVAS REUTILIZABLES
+   ========================================================================== */
+.crm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 1px solid transparent;
+    border-radius: var(--crm-radius-sm);
+    padding: 9px 16px;
+    font-family: var(--crm-font);
+    font-size: 0.85rem;
+    font-weight: 700;
+    line-height: 1.25;
+    text-decoration: none !important;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+.crm-btn--primary {
+    background: linear-gradient(135deg, var(--crm-navy), var(--crm-navy-light));
+    color: #ffffff !important;
+    box-shadow: 0 8px 18px rgba(23, 62, 103, 0.18);
+}
+
+.crm-btn--primary:hover {
+    background: linear-gradient(135deg, var(--crm-navy-dark), var(--crm-navy));
+    color: #ffffff !important;
+    transform: translateY(-1px);
+}
+
+.crm-btn--soft {
+    background: var(--crm-soft);
+    border-color: var(--crm-input-line);
+    color: var(--crm-navy) !important;
+}
+
+.crm-btn--soft:hover {
+    background: #dfe9f3;
+    color: var(--crm-navy-dark) !important;
+}
+
+/* ==========================================================================
+   BOTONES UNIFICADOS EN MÓDULOS EXISTENTES
+   ========================================================================== */
+.docs-btn,
+.cursos-btn,
+.cursos-primary,
+.puestos-btn,
+.pt-btn,
+.personal-action-btn,
+.personal-primary-action,
+.it-btn,
+.plant-btn,
+.cal-btn,
+.detail-btn,
+.dash-btn,
+.config-btn {
+    border-radius: var(--crm-radius-sm);
+    font-family: var(--crm-font);
+    font-weight: 700;
+    transition: all 0.18s ease;
+}
+
+.cursos-primary,
+.personal-primary-action,
+.puestos-btn--primary,
+.pt-btn--primary,
+.it-btn-primary,
+.plant-btn-main,
+.cal-btn-main,
+.detail-btn-main,
+.dash-btn-main,
+.config-btn--blue {
+    background: linear-gradient(135deg, var(--crm-navy), var(--crm-navy-light));
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(23, 62, 103, 0.16);
+}
+
+.cursos-primary:hover,
+.personal-primary-action:hover,
+.puestos-btn--primary:hover,
+.pt-btn--primary:hover,
+.it-btn-primary:hover,
+.plant-btn-main:hover,
+.cal-btn-main:hover,
+.detail-btn-main:hover,
+.dash-btn-main:hover,
+.config-btn--blue:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px rgba(23, 62, 103, 0.22);
+    color: #ffffff;
+}
+
+.it-btn-light,
+.plant-btn-soft,
+.cal-btn-soft,
+.detail-btn-soft,
+.dash-btn-light,
+.config-btn--soft,
+.puestos-btn--ghost,
+.cursos-btn--soft,
+.personal-action-btn--soft {
+    background: var(--crm-soft);
+    border: 1px solid var(--crm-input-line);
+    color: var(--crm-navy);
+}
+
+.it-btn-light:hover,
+.plant-btn-soft:hover,
+.cal-btn-soft:hover,
+.detail-btn-soft:hover,
+.dash-btn-light:hover,
+.config-btn--soft:hover,
+.puestos-btn--ghost:hover,
+.cursos-btn--soft:hover,
+.personal-action-btn--soft:hover {
+    background: #e1ebf5;
+    color: var(--crm-navy-dark);
+}
+
+/* ==========================================================================
+   BUSCADORES Y BARRAS DE FILTROS UNIFICADOS
+   ========================================================================== */
+.docs-log-search input,
+.cursos-filter-row input,
+.cursos-filter-row select,
+.cursos-local-search input,
+.create-toolbar__input,
+.create-toolbar__search,
+.tab-search-input,
+.personal-search-field input,
+.personal-search-field select,
+.it-toolbar .form-control,
+.plant-filters .form-control,
+.cal-filters .form-control,
+.it-toolbar .input-group-text,
+.plant-filters .input-group-text,
+.cal-filters .input-group-text {
+    border: 1px solid var(--crm-input-line);
+    border-radius: var(--crm-radius-sm);
+    font-family: var(--crm-font);
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--crm-ink);
+    background: #ffffff;
+    min-height: 40px;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease, background-color 0.16s ease;
+}
+
+.it-toolbar .input-group-text,
+.plant-filters .input-group-text,
+.cal-filters .input-group-text {
+    background: #f8fafc;
+    color: var(--crm-muted);
+    border-right: 0;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+
+.it-toolbar .input-group .form-control,
+.plant-filters .input-group .form-control,
+.cal-filters .input-group .form-control {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
+
+.docs-log-search input:focus,
+.cursos-filter-row input:focus,
+.cursos-filter-row select:focus,
+.cursos-local-search input:focus,
+.create-toolbar__input:focus,
+.create-toolbar__search:focus,
+.tab-search-input:focus,
+.personal-search-field input:focus,
+.personal-search-field select:focus,
+.it-toolbar .form-control:focus,
+.plant-filters .form-control:focus,
+.cal-filters .form-control:focus {
+    outline: none;
+    border-color: var(--crm-navy);
+    background: #ffffff;
+    box-shadow: 0 0 0 3px rgba(23, 62, 103, 0.10);
+}
+
+/* ==========================================================================
+   CABECERAS / HERO, TARJETAS KPI, TABLAS Y MODALES
+   ========================================================================== */
+.it-toolbar,
+.plant-filters,
+.cal-filters,
+.it-kpi,
+.plant-kpi,
+.cal-kpi,
+.it-bottom,
+.plant-bottom,
+.cal-bottom,
+.dash-panel,
+.cfg-card,
+.puestos-kpi-card,
+.create-toolbar,
+.puestos-hero,
+.cursos-hero,
+.cursos-shell,
+.cursos-panel {
+    border-radius: var(--crm-radius);
+    border: 1px solid var(--crm-line);
+    box-shadow: var(--crm-shadow);
+}
+
+.it-card-compact,
+.plant-card-compact,
+.cal-card-compact,
+.puesto-card {
+    border-radius: var(--crm-radius);
+    border: 1px solid var(--crm-line);
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.04);
+}
+
+.detail-dialog,
+.profile-modal__panel,
+.bulk-modal__panel,
+.curso-modal-panel,
+.pt-modal,
+.audit-modal,
+.modal-content {
+    border-radius: 16px;
+    border: 1px solid var(--crm-line);
+    box-shadow: 0 22px 45px rgba(15, 23, 42, 0.16);
+}
+
+/* ==========================================================================
+   AUDITORÍA (activity-log)
+   ========================================================================== */
+.audit-head h1 {
+    color: var(--crm-navy);
+    font-family: var(--crm-font);
+    font-weight: 800;
+}
+
+.audit-stats {
+    border-radius: var(--crm-radius);
+    border: 1px solid var(--crm-line);
+    border-left: 4px solid var(--crm-navy);
+    box-shadow: var(--crm-shadow);
+}
+
+.audit-filters,
+.audit-card {
+    border-radius: var(--crm-radius);
+    border: 1px solid var(--crm-line);
+    box-shadow: var(--crm-shadow);
+}
+
+.audit-filters .form-control {
+    border: 1px solid var(--crm-input-line);
+    border-radius: var(--crm-radius-sm);
+    min-height: 40px;
+    background: #ffffff;
+    font-family: var(--crm-font);
+    color: var(--crm-ink);
+}
+
+.audit-filters .form-control:focus {
+    outline: none;
+    border-color: var(--crm-navy);
+    box-shadow: 0 0 0 3px rgba(23, 62, 103, 0.10);
+}
+
+.btn-audit {
+    border-radius: var(--crm-radius-sm);
+    min-height: 40px;
+    font-family: var(--crm-font);
+    font-weight: 700;
+}
+
+.btn-audit-main {
+    background: linear-gradient(135deg, var(--crm-navy), var(--crm-navy-light));
+    color: #ffffff;
+    box-shadow: 0 8px 18px rgba(23, 62, 103, 0.16);
+}
+
+.btn-audit-main:hover {
+    background: linear-gradient(135deg, var(--crm-navy-dark), var(--crm-navy));
+    color: #ffffff;
+}
+
+.btn-audit-clear {
+    background: var(--crm-soft);
+    border: 1px solid var(--crm-input-line);
+    color: var(--crm-navy);
+}
+
+.btn-audit-clear:hover {
+    background: #fee2e2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+
+/* ==========================================================================
+   PERFIL DE USUARIO (profile/show & profile/edit)
+   ========================================================================== */
+.profile-wrapper,
+.profile-wrapper .btn,
+.profile-wrapper .form-input-inline,
+.profile-wrapper .description-box-input {
+    font-family: var(--crm-font) !important;
+}
+
+.profile-banner {
+    background: linear-gradient(135deg, var(--crm-navy), var(--crm-navy-light)) !important;
+    border-radius: var(--crm-radius-lg) var(--crm-radius-lg) 0 0 !important;
+}
+
+.profile-wrapper .profile-card {
+    border-radius: 0 0 var(--crm-radius-lg) var(--crm-radius-lg) !important;
+    border: 1px solid var(--crm-line) !important;
+    box-shadow: var(--crm-shadow) !important;
+}
+
+.profile-wrapper .btn {
+    border-radius: var(--crm-radius-sm) !important;
+    font-weight: 700 !important;
+}
+
+.profile-wrapper .btn-primary {
+    background: linear-gradient(135deg, var(--crm-navy), var(--crm-navy-light)) !important;
+    border: 0 !important;
+    box-shadow: 0 8px 18px rgba(23, 62, 103, 0.18);
+}
+
+.profile-wrapper .btn-secondary {
+    background: var(--crm-soft) !important;
+    border: 1px solid var(--crm-input-line) !important;
+    color: var(--crm-navy) !important;
+}
+
+.profile-wrapper .form-input-inline,
+.profile-wrapper .description-box-input {
+    border-radius: var(--crm-radius-sm) !important;
+    border-color: var(--crm-input-line) !important;
+}
+
+/* ==========================================================================
+   GESTIÓN DE PROYECTOS (proyecto/*)
+   ========================================================================== */
+.proyectos-header,
+.proyectos-header h1,
+.proyecto-show-header,
+.proyecto-show-header h1,
+.proyecto-card,
+.proyecto-main-card,
+.proyecto-users-card,
+.btn-create-project,
+.btn-back-proyectos,
+.btn-editar-proyecto,
+.btn-activar-proyecto {
+    font-family: var(--crm-font) !important;
+}
+
+.proyectos-header h1,
+.proyecto-show-header h1 {
+    color: var(--crm-navy) !important;
+    font-weight: 800;
+}
+
+.proyecto-card,
+.proyecto-main-card,
+.proyecto-users-card {
+    border-radius: var(--crm-radius) !important;
+    border: 1px solid var(--crm-line) !important;
+    box-shadow: var(--crm-shadow) !important;
+}
+
+.btn-create-project,
+.btn-activar-proyecto,
+.proyecto-users-card .btn-primary {
+    background: linear-gradient(135deg, var(--crm-navy), var(--crm-navy-light)) !important;
+    border: 0 !important;
+    border-radius: var(--crm-radius-sm) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    box-shadow: 0 8px 18px rgba(23, 62, 103, 0.16);
+}
+
+.btn-back-proyectos,
+.btn-editar-proyecto {
+    background: var(--crm-soft) !important;
+    border: 1px solid var(--crm-input-line) !important;
+    border-radius: var(--crm-radius-sm) !important;
+    color: var(--crm-navy) !important;
+    font-weight: 700 !important;
+}
+
+.btn-editar-proyecto {
+    background: #eff6ff !important;
+    border-color: #bfdbfe !important;
+    color: var(--crm-navy) !important;
+}

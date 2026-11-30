@@ -9,8 +9,11 @@
         <div class="col-sm-6">
             <h1 class="m-0">Editar Usuario</h1>
         </div>
-        <div class="col-sm-6">
-            <ol class="breadcrumb float-sm-right">
+        <div class="col-sm-6 d-flex flex-wrap justify-content-sm-end align-items-center" style="gap:8px;">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="usuarios-edit" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <ol class="breadcrumb float-sm-right mb-0">
                 <li class="breadcrumb-item"><a href="{{ route('users.index') }}">Panel de Usuarios</a></li>
                 <li class="breadcrumb-item active">Editar</li>
             </ol>
@@ -277,6 +280,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         (function () {
             const roleSelect = document.getElementById('role');

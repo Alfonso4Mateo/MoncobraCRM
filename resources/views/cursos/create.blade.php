@@ -21,6 +21,11 @@
 
 @section('content')
     <section class="cursos-form-page">
+        <div class="d-flex justify-content-end mb-2" style="max-width:860px; margin:0 auto;">
+            <button type="button" class="cursos-btn cursos-btn--soft js-start-erp-tour" data-tour="cursos-create" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle mr-1"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <form class="cursos-form-card" action="{{ route('cursos.store') }}" method="POST">
             @csrf
 
@@ -76,4 +81,8 @@
             </div>
         </form>
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

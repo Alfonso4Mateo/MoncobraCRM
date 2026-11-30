@@ -4,7 +4,12 @@
 
 @section('content')
 <section class="container-fluid py-4">
-    <a href="{{ route('almacenes.index') }}">← Volver a almacenes</a>
+    <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap:8px;">
+        <a href="{{ route('almacenes.index') }}">← Volver a almacenes</a>
+        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="almacenes-edit" title="Guía interactiva paso a paso">
+            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+        </button>
+    </div>
     <h1 class="mt-3">Editar almacén</h1>
     <form action="{{ route('almacenes.update', $almacen) }}" method="POST" class="card card-body mt-3">
         @csrf @method('PUT')
@@ -15,4 +20,8 @@
         <div><a href="{{ route('almacenes.index') }}" class="btn btn-secondary">Cancelar</a> <button class="btn btn-primary">Guardar cambios</button></div>
     </form>
 </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

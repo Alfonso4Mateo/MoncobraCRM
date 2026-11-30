@@ -16,12 +16,15 @@
     @endphp
 
     <section class="docs-page">
-        <header class="docs-hero">
+        <header class="docs-hero d-flex flex-wrap justify-content-between align-items-start" style="gap:12px;">
             <div>
                 <span class="docs-kicker">GESTION DE ARCHIVOS</span>
                 <h1>Documentos</h1>
                 <p>Consulta, filtra y revisa documentos clave del ciclo operativo.</p>
             </div>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="documentos-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
         </header>
 
         @if(session('status'))
@@ -186,20 +189,22 @@
                             @endif
                         </div>
 
-                        <div class="docs-detail-totals">
-                            <div>
-                                <span>Base imponible</span>
-                                <strong>{{ $totales['base'] }}</strong>
+                        @if(in_array($documentoActivo['tipo'] ?? '', ['albaranes', 'presupuestos', 'pedidos'], true))
+                            <div class="docs-detail-totals">
+                                <div>
+                                    <span>Base imponible</span>
+                                    <strong>{{ $totales['base'] }}</strong>
+                                </div>
+                                <div>
+                                    <span>IVA (21%)</span>
+                                    <strong>{{ $totales['iva'] }}</strong>
+                                </div>
+                                <div class="is-total">
+                                    <span>Total final</span>
+                                    <strong>{{ $totales['total'] }}</strong>
+                                </div>
                             </div>
-                            <div>
-                                <span>IVA (21%)</span>
-                                <strong>{{ $totales['iva'] }}</strong>
-                            </div>
-                            <div class="is-total">
-                                <span>Total final</span>
-                                <strong>{{ $totales['total'] }}</strong>
-                            </div>
-                        </div>
+                        @endif
 
                         @if(!empty($documentoActivo['acciones']))
                             <div class="docs-detail-actions">
@@ -260,4 +265,8 @@
             </div>
         @endcan
     </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

@@ -1,5 +1,3 @@
-const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
-
 const moneyFormatter = new Intl.NumberFormat("es-ES", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -22,8 +20,6 @@ const round2 = (value) => {
     return Math.round(clampNumber(value) * 100) / 100;
 };
 
-const round4 = (value) => Math.round(clampNumber(value) * 100) / 100;
-
 document.addEventListener("DOMContentLoaded", () => {
     const root = document.querySelector("[data-albaran-form]");
     if (!root) {
@@ -31,8 +27,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     let pedidoMode = root.dataset.pedidoMode === "1";
-    let pedidoBolsaMode = root.dataset.pedidoBolsa === "1";
     const isExistingEditForm = root.dataset.formMode === "edit";
+    const albaranId = root.dataset.albaranId || '';
     
     const descripcionInput = document.getElementById("linea_descripcion");
     const cantidadInput = document.getElementById("linea_cantidad");
@@ -68,22 +64,24 @@ document.addEventListener("DOMContentLoaded", () => {
             return decoded
                 .filter((linea) => linea && typeof linea === "object")
                 .map((linea) => {
-                    const cantidad = round4(linea.cantidad);
-                    const cantidadMax = Math.max(cantidad, round4(linea.cantidad_max ?? linea.cantidad));
-                    const precioUnitario = round4(linea.precio_unitario ?? linea.precio);
+                    const modoImporte = linea.modo_consumo === "importe";
+                    const cantidad = modoImporte ? 1 : round2(linea.cantidad);
+                    const cantidadMax = modoImporte ? 1 : Math.max(cantidad, round2(linea.cantidad_max ?? linea.cantidad));
+                    const precioUnitario = round2(linea.precio_unitario ?? linea.precio);
                     const margen = round2(linea.margen);
-                    const total = linea.modo_consumo === "importe"
+                    const precioConMargen = round2(precioUnitario * (1 + margen / 100));
+                    const total = modoImporte
                         && linea.total !== undefined
                         && linea.total !== null
                         ? round2(linea.total)
-                        : round2(cantidad * precioUnitario * (1 + margen / 100));
+                       : round2(cantidad * precioConMargen);
 
                     return {
                         uid: linea.uid ?? null,
                         linea_id: linea.linea_id ?? null,
                         pedido_id: linea.pedido_id ?? null,
                         numero_pedido: linea.numero_pedido ?? null,
-                        modo_consumo: linea.modo_consumo === "importe" ? "importe" : "cantidad",
+                        modo_consumo: modoImporte ? "importe" : "cantidad",
                         articulo_id: linea.articulo_id ?? null,
                         articulo: String(linea.articulo ?? "").trim(),
                         descripcion: String(linea.descripcion ?? "").trim(),
@@ -123,7 +121,8 @@ document.addEventListener("DOMContentLoaded", () => {
         if (repartoDesgloseCache.has(lineaId)) {
             return Promise.resolve(repartoDesgloseCache.get(lineaId));
         }
-        return fetch(`/lineas-bolsa/${encodeURIComponent(lineaId)}/desglose`, {
+        const albaranParam = albaranId ? `?albaran_id=${encodeURIComponent(albaranId)}` : "";
+        return fetch(`/lineas-bolsa/${encodeURIComponent(lineaId)}/desglose${albaranParam}`, {
             headers: { Accept: "application/json" },
             credentials: "same-origin",
         })
@@ -231,15 +230,25 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const syncHiddenField = () => {
-        const payload = pedidoMode
+        const payload = (pedidoMode
             ? lineas.filter((linea) => linea.selected !== false)
-            : lineas;
+            : lineas).map((linea) => {
+                if (linea.modo_consumo === "importe") {
+                    return {
+                        ...linea,
+                        cantidad: 1,
+                        cantidad_max: 1,
+                        total: round2(linea.total),
+                    };
+                }
+                return linea;
+            });
         lineasJsonInput.value = JSON.stringify(payload);
     };
 
     const updateTotal = () => {
         const total = lineas.reduce((acc, linea) => acc + (pedidoMode && linea.selected === false ? 0 : clampNumber(linea.total)), 0);
-        totalElement.textContent = `${moneyFormatter.format(round4(total))} €`;
+        totalElement.textContent = `${moneyFormatter.format(round2(total))} €`;
 
         // Aviso dinámico si se seleccionan partidas con techo en modo libre y se supera su saldo
         if (!pedidoMode && pedidoClienteSelect) {
@@ -258,10 +267,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     const getMaxTotal = (linea) => {
         if (linea.importe_disponible !== null && linea.importe_disponible !== undefined) {
-            return round4(linea.importe_disponible);
+            return round2(linea.importe_disponible);
         }
-        const unitPriceWithMargin = linea.precio_unitario * (1 + linea.margen / 100);
-        return round4(resolveCantidadMax(linea) * unitPriceWithMargin);
+        const unitPriceWithMargin = round2(linea.precio_unitario * (1 + linea.margen / 100));
+        return round2(resolveCantidadMax(linea) * unitPriceWithMargin);
     };
 
     const setSaldoStatus = (kind, text) => {
@@ -305,14 +314,14 @@ document.addEventListener("DOMContentLoaded", () => {
         return lineasV3
             .map((l) => {
                 const modoImporte = l.modo_consumo === "importe";
-                const precioUnitario = round4(l.precio_unitario ?? 0);
+                const precioUnitario = round2(l.precio_unitario ?? 0);
                 const margen = round2(l.margen ?? 0);
-                const unitPriceWithMargin = precioUnitario * (1 + margen / 100);
-                const disponible = round4(l.importe_disponible ?? 0);
+                const unitPriceWithMargin = round2(precioUnitario * (1 + margen / 100));
+                const disponible = round2(l.importe_disponible ?? 0);
 
                 const cantidadRestante = modoImporte
                     ? 1
-                    : (unitPriceWithMargin > 0 ? round4(disponible / unitPriceWithMargin) : 0);
+                    : (unitPriceWithMargin > 0 ? round2(disponible / unitPriceWithMargin) : 0);
 
                 return {
                     uid: l.uid,
@@ -333,6 +342,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     num_partidas: l.num_partidas ?? 1,
                     repartos: null,
                     selected: false,
+                    es_bolsa: true,
                 };
             })
             .filter((l) => l.importe_disponible > 0);
@@ -345,8 +355,8 @@ document.addEventListener("DOMContentLoaded", () => {
     };
 
     const resolveCantidadMax = (linea) => {
-        const current = round4(linea?.cantidad ?? 0);
-        const maxValue = round4(linea?.cantidad_max ?? linea?.cantidad ?? 0);
+        const current = round2(linea?.cantidad ?? 0);
+        const maxValue = round2(linea?.cantidad_max ?? linea?.cantidad ?? 0);
         return Math.max(current, maxValue);
     };
 
@@ -425,7 +435,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 groupHeader.style.cssText = "background:#eaf2fb; padding:10px 16px; border-radius:8px 8px 0 0; margin-top: 1.5rem; border: 1px solid #c7d9ee; border-bottom: none; display: flex; align-items: center; gap: 10px;";
                 const icon = createElement("i", "fas fa-box-open");
                 icon.style.cssText = "color: #2a6fb0; font-size: 1.1em;";
-                const groupTitle = createElement("strong", null, `Bolsa: ${key}`);
+                const esBolsa = !items.some(item => item.linea && item.linea.es_bolsa === false);
+                const groupTitle = createElement("strong", null, esBolsa ? `Bolsa: ${key}` : `Pedido: ${key}`);
                 groupTitle.style.cssText = "color: #17385d; font-size: 1rem;";
                 const count = createElement("span", null, `${items.length} ${items.length === 1 ? "línea" : "líneas"}`);
                 count.style.cssText = "background: #ffffff; border: 1px solid #c7d9ee; color: #64748b; font-size: 0.75rem; padding: 2px 8px; border-radius: 12px; font-weight: bold;";
@@ -465,10 +476,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 
                 const maxTotal = getMaxTotal(linea);
                 const rowClass = locked ? 'is-locked' : (checked ? 'is-selected' : 'is-deselected');
-                const precioFinal = clampNumber(linea.precio_unitario * (1 + (linea.margen / 100)));
+                const precioFinal = round2(linea.precio_unitario * (1 + linea.margen / 100));
 
                 if (restrictedMode) {
-                    const puedeRepartir = linea.modo_consumo === "importe" && (linea.num_partidas ?? 1) > 1;
+                    const puedeRepartir = (linea.num_partidas ?? 1) > 1;
                     const repartoActivo = Array.isArray(linea.repartos) && linea.repartos.length > 0;
                     const row = createElement("tr", rowClass);
                     row.dataset.index = String(originalIndex);
@@ -595,9 +606,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const articulo = '';
         const descripcion = descripcionInput.value.trim();
-        const cantidad = round4(cantidadInput.value);
+        const cantidad = round2(cantidadInput.value);
         const medida = medidaInput.value.trim() || 'und';
-        const precioUnitario = round4(precioInput.value);
+        const precioUnitario = round2(precioInput.value);
         const margen = round2(margenInput.value);
 
         if (!descripcion || cantidad <= 0) {
@@ -605,25 +616,49 @@ document.addEventListener("DOMContentLoaded", () => {
             return;
         }
 
-        const total = round4(cantidad * precioUnitario * (1 + margen / 100));
-
-        const payload = {
-            uid: selectedIndex >= 0 && selectedIndex < lineas.length ? (lineas[selectedIndex].uid ?? null) : null,
-            articulo_id: selectedIndex >= 0 && selectedIndex < lineas.length ? (lineas[selectedIndex].articulo_id ?? null) : null,
-            articulo,
-            descripcion,
-            cantidad,
-            medida,
-            precio_unitario: precioUnitario,
-            margen,
-            total,
-        };
+        const precioConMargen = round2(precioUnitario * (1 + margen / 100));
+        const total = round2(cantidad * precioConMargen);
 
         if (selectedIndex >= 0 && selectedIndex < lineas.length) {
+            const lineaActual = lineas[selectedIndex];
+            const payload = {
+                ...lineaActual,
+                pedido_id: lineaActual.pedido_id ?? null,
+                numero_pedido: lineaActual.numero_pedido ?? null,
+                es_bolsa: lineaActual.es_bolsa ?? false,
+                modo_consumo: lineaActual.modo_consumo ?? "cantidad",
+                articulo_id: lineaActual.articulo_id ?? null,
+                repartos: lineaActual.repartos ?? null,
+                articulo,
+                descripcion,
+                cantidad,
+                medida,
+                precio_unitario: precioUnitario,
+                margen,
+                total,
+            };
             lineas[selectedIndex] = payload;
             selectedIndex = -1;
-            addButton.innerHTML = '<i class="fas fa-plus"></i> Agregar';
+            if (addButton) {
+                addButton.innerHTML = '<i class="fas fa-plus"></i> Agregar';
+            }
         } else {
+            const payload = {
+                uid: null,
+                articulo_id: null,
+                pedido_id: null,
+                numero_pedido: null,
+                es_bolsa: false,
+                modo_consumo: "cantidad",
+                repartos: null,
+                articulo,
+                descripcion,
+                cantidad,
+                medida,
+                precio_unitario: precioUnitario,
+                margen,
+                total,
+            };
             lineas.push(payload);
         }
 
@@ -635,9 +670,10 @@ document.addEventListener("DOMContentLoaded", () => {
         addButton.addEventListener("click", saveCurrentInputs);
     }
 
-    if (!pedidoMode && cantidadInput && precioInput && margenInput) {
+    if (cantidadInput && precioInput && margenInput) {
         [cantidadInput, precioInput, margenInput].forEach((input) => {
             input.addEventListener("keydown", (event) => {
+                if (pedidoMode) return;
                 if (event.key === "Enter") {
                     event.preventDefault();
                     saveCurrentInputs();
@@ -664,7 +700,6 @@ document.addEventListener("DOMContentLoaded", () => {
                 clienteSelect.value = "";
             }
             otInput.value = "";
-            pedidoBolsaMode = false;
             setPedidoMode(false);
             setSaldoStatus(null, "");
             activePedidoKey = null;
@@ -746,7 +781,8 @@ document.addEventListener("DOMContentLoaded", () => {
             const fetchPromises = pedidos.map(pedido => {
                 if (!pedido.id) return Promise.resolve([]);
 
-                return fetch(`/pedidos-clientes/${encodeURIComponent(pedido.id)}/lineas-bolsa`, {
+                const albaranParam = albaranId ? `?albaran_id=${encodeURIComponent(albaranId)}` : "";
+                return fetch(`/pedidos-clientes/${encodeURIComponent(pedido.id)}/lineas-bolsa${albaranParam}`, {
                     headers: { 'Accept': 'application/json' },
                     credentials: 'same-origin',
                 })
@@ -761,30 +797,36 @@ document.addEventListener("DOMContentLoaded", () => {
                 const disponibles = dedupeLineasPorUid(resultados.flat());
                 const actuales = editBaseLineas.map(linea => ({ ...linea }));
 
-                if (disponibles.length === 0) {
-                    // Es una Partida Abierta o sin líneas prefijadas: mantenemos edición libre de líneas
-                    pedidoBolsaMode = false;
+                // 1. Protección para albaranes legacy o manuales (sin uid ni linea_id):
+                // si ya tienen líneas propias guardadas, no las machacamos con las de la bolsa.
+                const esAlbaranLegacyOManual = actuales.length > 0
+                    && !actuales.some(linea => Boolean(linea.uid) || Boolean(linea.linea_id));
+
+                if (disponibles.length === 0 || esAlbaranLegacyOManual) {
                     setPedidoMode(false);
                     lineas = actuales;
                     describePartidasAbiertas();
                     renderRows();
                     return;
                 }
-
-                pedidoBolsaMode = true;
                 setPedidoMode(true);
-                lineas = disponibles.map(disponible => {
-                    const actual = actuales.find(linea =>
-                        (disponible.uid && linea.uid === disponible.uid)
-                        || (disponible.linea_id && Number(linea.linea_id) === Number(disponible.linea_id))
+
+                const actualesEmparejadas = new Set();
+
+                const lineasCombinadas = disponibles.map(disponible => {
+                    const actualIdx = actuales.findIndex((linea, idx) =>
+                        !actualesEmparejadas.has(idx) && (
+                            (disponible.uid && linea.uid === disponible.uid)
+                            || (disponible.linea_id && Number(linea.linea_id) === Number(disponible.linea_id))
+                        )
                     );
 
-                    if (!actual) return disponible;
+                    if (actualIdx === -1) return disponible;
 
-                    const importeActual = round2(actual.total ?? 0);
-                    const importeDisponible = round2(
-                        Number(disponible.importe_disponible ?? 0) + importeActual
-                    );
+                    actualesEmparejadas.add(actualIdx);
+                    const actual = actuales[actualIdx];
+
+                    const importeDisponible = round2(Number(disponible.importe_disponible ?? 0));
                     const unitPriceWithMargin = round2(
                         Number(disponible.precio_unitario ?? 0)
                         * (1 + Number(disponible.margen ?? 0) / 100)
@@ -792,9 +834,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
                     return {
                         ...actual,
+                        selected: true,
                         uid: disponible.uid ?? actual.uid,
                         linea_id: disponible.linea_id ?? actual.linea_id,
                         pedido_id: disponible.pedido_id ?? actual.pedido_id,
+                        numero_pedido: actual.numero_pedido || disponible.numero_pedido,
+                        num_partidas: disponible.num_partidas ?? actual.num_partidas ?? 1,
                         importe_disponible: importeDisponible,
                         cantidad_max: disponible.modo_consumo === "importe"
                             ? 1
@@ -804,6 +849,24 @@ document.addEventListener("DOMContentLoaded", () => {
                     };
                 });
 
+                // 2. Rescate de líneas guardadas que no llegaron en `disponibles`
+                // (por ejemplo, partidas ya consumidas al 100% cuyo saldo libre es 0,00 €).
+                actuales.forEach((actual, idx) => {
+                    if (actualesEmparejadas.has(idx)) return;
+
+                    const importeActual = round2(actual.total ?? 0);
+                    lineasCombinadas.push({
+                        ...actual,
+                        selected: true,
+                        numero_pedido: actual.numero_pedido || pedidos[0]?.numero || null,
+                        importe_disponible: importeActual,
+                        cantidad_max: actual.modo_consumo === "importe"
+                            ? 1
+                            : round2(actual.cantidad ?? 0),
+                    });
+                });
+
+                lineas = lineasCombinadas;
                 renderRows();
             });
             return;
@@ -812,34 +875,84 @@ document.addEventListener("DOMContentLoaded", () => {
         setSaldoStatus('ok', 'Comprobando modalidad y saldo de las partidas...');
 
         const fetchPromises = pedidos.map(pedido => {
-            if (!pedido.id) return Promise.resolve([]);
+            if (!pedido.id) return Promise.resolve({ lineasCargadas: [], listaArticulos: [], numeroPedido: pedido.numero, pedido });
 
-            return fetch(`/pedidos-clientes/${encodeURIComponent(pedido.id)}/lineas-bolsa`, {
+            const albaranParam = albaranId ? `?albaran_id=${encodeURIComponent(albaranId)}` : "";
+            return fetch(`/pedidos-clientes/${encodeURIComponent(pedido.id)}/lineas-bolsa${albaranParam}`, {
                 headers: { 'Accept': 'application/json' },
                 credentials: 'same-origin',
             })
             .then(resp => resp.ok ? resp.json() : null)
             .then(data => {
-                if (data && Array.isArray(data.lineas)) {
-                    return formatLineasBolsaV3(data.lineas, data.numero_pedido || pedido.numero, pedido.id);
-                }
-                return [];
+                const lineasCargadas = data && Array.isArray(data.lineas)
+                    ? formatLineasBolsaV3(data.lineas, data.numero_pedido || pedido.numero, pedido.id)
+                    : [];
+                const listaArticulos = data && !data.bolsa && Array.isArray(data.lista_articulos)
+                    ? data.lista_articulos
+                    : [];
+                return {
+                    lineasCargadas,
+                    listaArticulos,
+                    numeroPedido: data?.numero_pedido || pedido.numero,
+                    pedido,
+                };
             })
-            .catch(() => []);
+            .catch(() => ({ lineasCargadas: [], listaArticulos: [], numeroPedido: pedido.numero, pedido }));
         });
 
         Promise.all(fetchPromises).then(resultados => {
-            const lineasCargadas = dedupeLineasPorUid(resultados.flat());
+            const lineasCargadas = dedupeLineasPorUid(resultados.flatMap(resultado => resultado.lineasCargadas));
+            const lineasNormales = resultados.flatMap(resultado =>
+                resultado.listaArticulos.map((l) => {
+                    const modoConsumo = l.modo_consumo === "importe" ? "importe" : "cantidad";
+                    const precioUnitario = round2(Number(l.precio_unitario ?? l.precio ?? 0));
+                    const margen = round2(Number(l.margen ?? 0));
+                    const precioConMargen = round2(precioUnitario * (1 + margen / 100));
+                    const total = round2(
+                        modoConsumo === "importe" && l.total !== undefined && l.total !== null
+                            ? Number(l.total)
+                            : (modoConsumo === "importe" ? precioConMargen : round2(Number(l.cantidad ?? 1)) * precioConMargen)
+                    );
+                    const cantidad = modoConsumo === "importe" ? 1 : round2(Number(l.cantidad ?? 1));
+                    const cantidadMax = modoConsumo === "importe" ? 1 : cantidad;
+
+                    return {
+                        uid: l.uid ?? null,
+                        linea_id: l.linea_id ?? null,
+                        pedido_id: Number(resultado.pedido.id),
+                        numero_pedido: resultado.numeroPedido,
+                        modo_consumo: modoConsumo,
+                        articulo_id: l.articulo_id ?? null,
+                        articulo: String(l.articulo ?? "").trim(),
+                        descripcion: l.descripcion ?? l.nombre ?? "Artículo",
+                        cantidad: cantidad,
+                        cantidad_max: cantidadMax,
+                        medida: String(l.medida ?? l.unidad ?? 'und').trim() || 'und',
+                        precio_unitario: precioUnitario,
+                        margen,
+                        precio_con_margen: precioConMargen,
+                        total,
+                        importe_disponible: total,
+                        num_partidas: 1,
+                        repartos: null,
+                        selected: true,
+                        es_bolsa: false,
+                    };
+                })
+            );
             
             if (lineasCargadas.length > 0) {
-                pedidoBolsaMode = true;
                 setPedidoMode(true);
                 lineas = lineasCargadas;
                 setSaldoStatus('ok', 'Saldo real cargado: Se muestran las líneas disponibles de todas las partidas seleccionadas.');
+            } else if (lineasNormales.length > 0) {
+                setPedidoMode(true);
+                lineas = lineasNormales;
+                setSaldoStatus('ok', 'Líneas del pedido cargadas: selecciona las que quieras incluir y ajusta la cantidad o el importe a facturar.');
             } else {
                 // PARTIDA ABIERTA O SIN LÍNEAS PREDEFINIDAS: editor manual de artículos habilitado
-                pedidoBolsaMode = false;
                 setPedidoMode(false);
+                lineas = [];
                 describePartidasAbiertas();
             }
             
@@ -876,12 +989,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (target) {
             const index = Number(target.dataset.index);
             const action = target.dataset.action;
-
-            if (pedidoMode && action === "toggle-selected") {
-                lineas[index].selected = target.checked;
-                renderRows();
-                return;
-            }
 
             if (action === "delete") {
                 lineas.splice(index, 1);
@@ -949,12 +1056,12 @@ document.addEventListener("DOMContentLoaded", () => {
                 const reparto = Array.from(inputs)
                     .map((input) => ({
                         pedido_id: Number(input.dataset.repartoPedido),
-                        importe: round4(input.value),
+                        importe: round2(input.value),
                     }))
                     .filter((item) => item.pedido_id > 0 && item.importe > 0);
 
                 const sumaReparto = reparto.reduce((acc, item) => acc + item.importe, 0);
-                if (reparto.length > 0 && round4(sumaReparto) !== round4(linea.total)) {
+                if (reparto.length > 0 && round2(sumaReparto) !== round2(linea.total)) {
                     // eslint-disable-next-line no-alert
                     alert(`El reparto (${moneyFormatter.format(sumaReparto)} €) no coincide con el importe de la línea (${moneyFormatter.format(linea.total)} €). Ajusta los importes antes de guardar.`);
                     return;
@@ -995,7 +1102,7 @@ document.addEventListener("DOMContentLoaded", () => {
             
             const maxTotal = getMaxTotal(linea);
             const aviso = tableContainer.querySelector(`[data-aviso-for="${index}"]`);
-            const excede = Number.isFinite(maxTotal) && round4(target.value) > maxTotal + 0.001;
+            const excede = Number.isFinite(maxTotal) && round2(target.value) > maxTotal + 0.001;
             
             target.style.borderColor = excede ? "#c0392b" : "";
             if (aviso) {
@@ -1010,7 +1117,7 @@ document.addEventListener("DOMContentLoaded", () => {
             
             const maxCantidad = linea.cantidad_max;
             const aviso = tableContainer.querySelector(`[data-aviso-for="${index}"]`);
-            const excede = Number.isFinite(maxCantidad) && round4(target.value) > maxCantidad + 0.001;
+            const excede = Number.isFinite(maxCantidad) && round2(target.value) > maxCantidad + 0.001;
             
             target.style.borderColor = excede ? "#c0392b" : "";
             if (aviso) {
@@ -1034,10 +1141,10 @@ document.addEventListener("DOMContentLoaded", () => {
             const linea = lineas[index];
             if (linea.modo_consumo === "importe") return;
 
-            const unitPriceWithMargin = linea.precio_unitario * (1 + linea.margen / 100);
+            const unitPriceWithMargin = round2(linea.precio_unitario * (1 + linea.margen / 100));
             const maxCantidad = linea.cantidad_max;
 
-            let newQty = round4(target.value);
+            let newQty = round2(target.value);
             linea.aviso = null;
             
             if (Number.isFinite(maxCantidad) && newQty > maxCantidad + 0.001) {
@@ -1045,7 +1152,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             linea.cantidad = newQty;
-            linea.total = round4(newQty * unitPriceWithMargin);
+            linea.total = round2(newQty * unitPriceWithMargin);
             linea.repartos = null;
 
             if (newQty > 0 && !linea.locked) {
@@ -1064,10 +1171,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const linea = lineas[index];
             const esImporte = linea.modo_consumo === "importe";
-            const unitPriceWithMargin = linea.precio_unitario * (1 + linea.margen / 100);
+            const unitPriceWithMargin = round2(linea.precio_unitario * (1 + linea.margen / 100));
             const maxTotal = getMaxTotal(linea);
 
-            let newTotal = round4(target.value); 
+            let newTotal = round2(target.value);
             linea.aviso = null;
             
             if (Number.isFinite(maxTotal) && newTotal > maxTotal + 0.001) {
@@ -1079,7 +1186,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (esImporte) {
                 linea.cantidad = 1;
             } else if (unitPriceWithMargin > 0) {
-                linea.cantidad = round4(newTotal / unitPriceWithMargin);
+                linea.cantidad = round2(newTotal / unitPriceWithMargin);
             } else {
                 linea.cantidad = 0;
             }
@@ -1103,11 +1210,11 @@ document.addEventListener("DOMContentLoaded", () => {
             lineas[index].selected = target.checked;
             
             if (target.checked && lineas[index].total === 0) {
-                 const unitPriceWithMargin = lineas[index].precio_unitario * (1 + lineas[index].margen / 100);
+                 const unitPriceWithMargin = round2(lineas[index].precio_unitario * (1 + lineas[index].margen / 100));
                  lineas[index].total = getMaxTotal(lineas[index]);
                  lineas[index].cantidad = lineas[index].modo_consumo === "importe"
                      ? 1
-                     : (unitPriceWithMargin > 0 ? round4(lineas[index].total / unitPriceWithMargin) : 0);
+                     : (unitPriceWithMargin > 0 ? round2(lineas[index].total / unitPriceWithMargin) : 0);
             }
             lineas[index].aviso = null;
 
@@ -1115,12 +1222,9 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
-    if (pedidoMode && !addButton && !descripcionInput) {
-        selectedIndex = -1;
-    }
-
-    if (editButton && !pedidoMode) {
+    if (editButton) {
         editButton.addEventListener("click", () => {
+            if (pedidoMode) return;
             if (selectedIndex < 0 || selectedIndex >= lineas.length) return;
 
             const linea = lineas[selectedIndex];
@@ -1135,13 +1239,30 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    if (deleteButton && !pedidoMode) {
+    if (deleteButton) {
         deleteButton.addEventListener("click", () => {
+            if (pedidoMode) return;
             if (selectedIndex < 0 || selectedIndex >= lineas.length) return;
 
             lineas.splice(selectedIndex, 1);
             selectedIndex = -1;
             renderRows();
+        });
+    }
+
+    const form = document.getElementById("form-albaran");
+    if (form) {
+        form.addEventListener("submit", (event) => {
+            const excede = lineas.some((linea) => {
+                if (linea.selected === false) return false;
+                return round2(linea.total) > getMaxTotal(linea) + 0.001;
+            });
+
+            if (excede) {
+                event.preventDefault();
+                // eslint-disable-next-line no-alert
+                alert("Una o más líneas superan el saldo disponible.");
+            }
         });
     }
 

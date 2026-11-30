@@ -11,7 +11,7 @@
         default => 'estado-pill estado-pendiente',
     };
     $items = is_array($presupuesto->lista_articulos) ? $presupuesto->lista_articulos : [];
-    $puedeEditar = $estado !== 'aceptado' && $estado !== 'rechazado';
+    $puedeEditar = $presupuesto->pedidosClientes === null;
 @endphp
 
 @section('css')
@@ -26,7 +26,9 @@
         </div>
 
         <div class="presupuesto-detail-header__actions">
-            
+            <button type="button" class="presupuesto-detail-btn presupuesto-detail-btn--ghost js-start-erp-tour" data-tour="presupuestos-show" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('presupuestos.index') }}" class="presupuesto-detail-btn presupuesto-detail-btn--ghost">
                 <i class="fas fa-arrow-left" aria-hidden="true"></i>
                 Volver
@@ -51,7 +53,7 @@
                         Editar
                     </a>
                 @else
-                    <button type="button" class="presupuesto-detail-btn presupuesto-detail-btn--primary" disabled title="No puedes editar presupuestos {{ $estado }}s">
+                    <button type="button" class="presupuesto-detail-btn presupuesto-detail-btn--primary" disabled title="No se puede editar porque ya tiene un pedido asociado">
                         <i class="fas fa-pen" aria-hidden="true"></i>
                         Editar
                     </button>
@@ -59,6 +61,10 @@
                 <a href="{{ route('presupuestos.revision', $presupuesto) }}" class="presupuesto-detail-btn presupuesto-detail-btn--success" title="Crear revisión a partir de este presupuesto">
                     <i class="fas fa-copy" aria-hidden="true"></i>
                     Crear Revisión
+                </a>
+                <a href="{{ route('bolsas.create', ['presupuesto_id' => $presupuesto->id]) }}" class="presupuesto-detail-btn font-weight-bold" style="background-color: #f59e0b; color: white;" title="Crear Pedido Bolsa a partir de este presupuesto">
+                    <i class="fas fa-wallet" aria-hidden="true"></i>
+                    Crear Pedido Bolsa
                 </a>
             @endcan
         </div>
@@ -330,4 +336,8 @@
         </div>
     </section>
     @include('partials.document-activity-chatter', ['activities' => $activities ?? collect()])
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

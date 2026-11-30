@@ -33,18 +33,37 @@ class ActivityLogController extends Controller
                     }
 
                     // 2. Logs de modelos que tienen columna proyecto_id o relación proyectos
-                    $q->orWhereHasMorph('subject', [
+                    $modelsWithProyectoId = array_values(array_filter([
                         \App\Models\Puesto::class,
+                        \App\Models\PuestoTrabajo::class,
                         \App\Models\Epi::class,
                         \App\Models\PuestoEpiDocumento::class,
                         \App\Models\Documento::class,
                         \App\Models\Presupuesto::class,
                         \App\Models\PedidoCliente::class,
                         \App\Models\AlbaranCliente::class,
+                        \App\Models\AlbaranProveedor::class,
+                        \App\Models\Proveedor::class,
+                        \App\Models\Bolsa::class,
+                        \App\Models\LineaBolsa::class,
                         \App\Models\Cliente::class,
+                        \App\Models\Almacen::class,
                         \App\Models\Inventario::class,
+                        \App\Models\InventarioArticulo::class,
                         \App\Models\InventarioVariante::class,
-                    ], function ($sub) use ($misProyectosIds) {
+                        \App\Models\InventarioMovimiento::class,
+                        \App\Models\HerramientaPlanta::class,
+                        \App\Models\EquipoInformatico::class,
+                        \App\Models\AparatoCalibrable::class,
+                        \App\Models\FamiliaHerramienta::class,
+                        \App\Models\ClaseHerramienta::class,
+                        \App\Models\Ubicacion::class,
+                        \App\Models\CentroCoste::class,
+                        \App\Models\EtiquetaQr::class,
+                        \App\Models\QrCarpeta::class,
+                    ], 'class_exists'));
+
+                    $q->orWhereHasMorph('subject', $modelsWithProyectoId, function ($sub) use ($misProyectosIds) {
                         $sub->whereIn('proyecto_id', $misProyectosIds);
                     });
 
@@ -71,8 +90,20 @@ class ActivityLogController extends Controller
             })
             ->when($request->filled('model'), fn ($query) => $query->where('subject_type', $request->string('model')))
             ->when($request->filled('event'), fn ($query) => $query->where('event', $request->string('event')))
-            ->when($request->filled('from'), fn ($query) => $query->where('created_at', '>=', $request->date('from')))
-            ->when($request->filled('to'), fn ($query) => $query->where('created_at', '<=', $request->date('to')))
+            ->when($request->filled('from'), function ($query) use ($request) {
+                $fromStr = trim((string) $request->input('from'));
+                $fromDate = \Illuminate\Support\Carbon::parse($fromStr, 'Europe/Madrid')
+                    ->setTimezone(config('app.timezone'));
+                $query->where('created_at', '>=', $fromDate);
+            })
+            ->when($request->filled('to'), function ($query) use ($request) {
+                $toStr = trim((string) $request->input('to'));
+                $toDate = \Illuminate\Support\Carbon::parse($toStr, 'Europe/Madrid');
+                if (!str_contains($toStr, ':')) {
+                    $toDate = $toDate->endOfDay();
+                }
+                $query->where('created_at', '<=', $toDate->setTimezone(config('app.timezone')));
+            })
             ->latest()
             ->paginate(25)
             ->withQueryString();

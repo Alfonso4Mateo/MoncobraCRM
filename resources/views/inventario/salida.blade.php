@@ -94,7 +94,10 @@
             <h1 class="kardex-title">Registrar Salida de Material / EPI</h1>
             <p class="kardex-subtitle">Descarga existencias del almacén, asigna material a operarios y genera el acta de entrega EPI.</p>
         </div>
-        <div>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-salida" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                 <i class="fas fa-arrow-left"></i> Volver al Inventario
             </a>
@@ -263,6 +266,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     @php
         $stocksJs = $variantesConStock->map(function ($s) {
             $articulo = $s->variante?->articulo;
@@ -313,9 +317,11 @@
             const summaryItems = document.getElementById('summary-salida-items');
             const summaryUnits = document.getElementById('summary-salida-units');
             const btnSubmit = document.getElementById('btn-submit-form');
+            const formSalida = document.getElementById('form-salida');
             const epiNotice = document.getElementById('epi-doc-notice');
 
             let lineasCargadas = [];
+            let lastAlmacenId = $selectAlmacen.val() || '';
 
             // 1. Inicializar Select2 en Trabajador para búsqueda por nombre/DNI
             $selectPersonal.select2({
@@ -391,16 +397,20 @@
 
             // Manejo de cambio de Almacén de Origen
             $selectAlmacen.on('change', function () {
-                const almId = parseInt($(this).val(), 10);
+                const newVal = $(this).val() || '';
+                const almId = parseInt(newVal, 10);
 
-                if (lineasCargadas.length > 0) {
+                if (lineasCargadas.length > 0 && newVal !== lastAlmacenId) {
                     if (confirm('Al cambiar de almacén se limpiarán los artículos ya agregados. ¿Deseas continuar?')) {
                         lineasCargadas = [];
                         renderLineas();
                     } else {
+                        $(this).val(lastAlmacenId);
                         return;
                     }
                 }
+
+                lastAlmacenId = newVal;
 
                 // Destruir instancia anterior de Select2 para limpiar el DOM
                 if ($pickerProducto.hasClass('select2-hidden-accessible')) {
@@ -556,6 +566,16 @@
                     lineasCargadas.splice(idx, 1);
                     renderLineas();
                 }
+            });
+
+            formSalida.addEventListener('submit', function (e) {
+                if (lineasCargadas.length === 0) {
+                    e.preventDefault();
+                    alert('Añade al menos un producto para realizar la salida.');
+                    return;
+                }
+
+                btnSubmit.disabled = true;
             });
         });
     </script>

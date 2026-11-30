@@ -9,6 +9,7 @@
             <h1>Panel de Alertas</h1>
         </div>
         <div class="dash-actions">
+            <button type="button" class="dash-btn dash-btn-light js-start-erp-tour" data-tour="herramientas-alertas-index" title="Guía interactiva paso a paso"><i class="fas fa-question-circle"></i> ¿Cómo funciona?</button>
             <button class="dash-btn dash-btn-light" onclick="window.print()"><i class="fas fa-print"></i> Imprimir</button>
             <a href="{{ route('alertas.configuracion') }}" class="dash-btn dash-btn-light"><i class="fas fa-cog"></i> Configurar Envíos</a>
             <a href="{{ route('alertas.enviar') }}" class="dash-btn dash-btn-main"><i class="fas fa-paper-plane"></i> Forzar Reporte</a>
@@ -113,6 +114,17 @@
     <a class="active" href="{{ route('alertas.index') }}">Alertas y mantenimiento</a>
 </nav>
 
+@if(session('success'))
+    <div class="alert alert-success" style="background: #dff3e9; color: #08734e; border: 0; font-weight: 700; font-size: 13px;">
+        <i class="fas fa-check-circle mr-2"></i>{{ session('success') }}
+    </div>
+@endif
+@if(session('error'))
+    <div class="alert alert-danger" style="background: #fee1df; color: #c92328; border: 0; font-weight: 700; font-size: 13px;">
+        <i class="fas fa-exclamation-triangle mr-2"></i>{{ session('error') }}
+    </div>
+@endif
+
 <div class="dash-grid">
     <!-- COLUMNA IZQUIERDA: Alertas e Intervenciones -->
     <div>
@@ -215,3 +227,7 @@
     </div>
 </div>
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

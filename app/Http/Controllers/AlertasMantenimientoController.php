@@ -19,7 +19,7 @@ class AlertasMantenimientoController extends Controller
 
     public function index(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
         $hoy = now()->startOfDay();
         $en30Dias = now()->addDays(30)->endOfDay();
         $hace7Dias = now()->subDays(7)->startOfDay();

@@ -263,7 +263,10 @@
                 <h1>{{ $varianteBase ? 'Añadir variantes a un ítem existente' : 'Crear Nuevo Ítem de Inventario' }}</h1>
                 <p>{{ $varianteBase ? 'Se generarán nuevas combinaciones y cada una tendrá su propio stock.' : 'Registro de nuevas existencias con variantes (tallas, colores), especificaciones técnicas y parámetros de stock.' }}</p>
             </div>
-            <div>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-create-item" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('inventario.index') }}" class="btn-erp-back">
                     <i class="fas fa-arrow-left"></i> Volver al Inventario
                 </a>
@@ -315,7 +318,12 @@
     <div class="erp-modal-dialog" style="background: #fff; border-radius: 16px; width: 100%; max-width: 420px; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(15,23,42,0.2);">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h5 class="m-0 font-weight-bold" style="color: #0f2747;"><i class="fas fa-tags mr-2 text-primary"></i> Nueva Clase Rápida</h5>
-            <button type="button" class="close text-dark js-close-quick-modal" data-target="modalCrearClaseQuick">&times;</button>
+            <div class="d-flex align-items-center" style="gap: 6px;">
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-inv-clase-quick" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
+                <button type="button" class="close text-dark js-close-quick-modal" data-target="modalCrearClaseQuick">&times;</button>
+            </div>
         </div>
         <div class="form-group mb-3">
             <label class="font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; color: #475569;">Nombre de la clase</label>
@@ -333,7 +341,12 @@
     <div class="erp-modal-dialog" style="background: #fff; border-radius: 16px; width: 100%; max-width: 420px; padding: 1.5rem; box-shadow: 0 20px 25px -5px rgba(15,23,42,0.2);">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h5 class="m-0 font-weight-bold" style="color: #0f2747;"><i class="fas fa-warehouse mr-2 text-primary"></i> Nuevo Almacén Rápido</h5>
-            <button type="button" class="close text-dark js-close-quick-modal" data-target="modalCrearAlmacenQuick">&times;</button>
+            <div class="d-flex align-items-center" style="gap: 6px;">
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-inv-almacen-quick" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
+                <button type="button" class="close text-dark js-close-quick-modal" data-target="modalCrearAlmacenQuick">&times;</button>
+            </div>
         </div>
         <div class="form-group mb-2">
             <label class="font-weight-bold" style="font-size: 0.8rem; text-transform: uppercase; color: #475569;">Nombre del almacén</label>
@@ -352,6 +365,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <style>
         .stock-migration-banner {
             background: #eff6ff;

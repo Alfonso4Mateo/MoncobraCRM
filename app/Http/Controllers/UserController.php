@@ -418,6 +418,10 @@ class UserController extends Controller
     {
         $this->authorize('edit-user', $user);
 
+        foreach (['graficas.view', 'graficas.manage'] as $permName) {
+            \Spatie\Permission\Models\Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
+        }
+
         $permisosDisponibles = \Spatie\Permission\Models\Permission::all();
 
         return view('usuarios.permissions', compact('user', 'permisosDisponibles'));
@@ -429,6 +433,10 @@ class UserController extends Controller
     public function permissionsUpdate(Request $request, User $user)
     {
         $this->authorize('edit-user', $user);
+
+        foreach (['graficas.view', 'graficas.manage'] as $permName) {
+            \Spatie\Permission\Models\Permission::firstOrCreate(['name' => $permName, 'guard_name' => 'web']);
+        }
 
         $validated = $request->validate([
             'permissions' => 'nullable|array',

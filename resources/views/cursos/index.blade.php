@@ -315,6 +315,9 @@
             </div>
 
             <div style="display: flex; gap: 12px; align-items: center; flex-wrap: wrap;">
+                <button type="button" class="cursos-btn cursos-btn--soft js-start-erp-tour" data-tour="cursos-index" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 @can('cursos.create')
                     <a href="{{ route('cursos.create') }}" class="cursos-primary">
                         <i class="fas fa-graduation-cap"></i> Nuevo Curso
@@ -966,14 +969,15 @@
                                                                             </label>
                                                                         @endif
                                                                     @else
-                                                                        @if($puedeEditarFila)
-                                                                            <label class="btn btn-sm m-0 w-100 js-upload-label" style="cursor: pointer; height: 100%; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; color: #64748b; font-weight: 700; font-size: 0.75rem;" title="Subir diploma">
+                                                                        @can('cursos.edit')
+                                                                            <label class="btn btn-sm m-0 w-100 js-upload-label" style="cursor: pointer; height: 100%; display: {{ $asignado ? 'flex' : 'none' }}; align-items: center; justify-content: center; border-radius: 8px; background: #f8fafc; border: 1px dashed #cbd5e1; color: #64748b; font-weight: 700; font-size: 0.75rem;" title="Subir diploma">
                                                                                 <i class="fas fa-upload mr-2"></i> Subir
                                                                                 <input type="file" class="curso-diploma-input" data-personal-id="{{ $selectedPersonal->id }}" data-curso-id="{{ $curso->id }}" accept=".pdf,.jpg,.jpeg,.png" style="display: none;">
                                                                             </label>
+                                                                            <span class="js-assign-first-hint" style="font-size: 0.75rem; color: #94a3b8; margin: auto; display: {{ $asignado ? 'none' : 'inline' }};">Asigna primero</span>
                                                                         @else
                                                                             <span style="font-size: 0.75rem; color: #94a3b8; margin: auto;">{{ $asignado ? 'No adjunto' : 'Asigna primero' }}</span>
-                                                                        @endif
+                                                                        @endcan
                                                                     @endif
                                                                 </div>
                                                             </div>
@@ -1017,9 +1021,14 @@
 
         <div class="curso-modal-overlay" id="history-modal" aria-hidden="true" role="dialog" aria-modal="true">
             <div class="curso-modal-panel">
-                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; margin-bottom: 15px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 15px; margin-bottom: 15px; gap: 8px;">
                     <h3 style="font-size: 1.1rem; font-weight: 800; color: #173e67; margin: 0;">Historial de Renovaciones</h3>
-                    <button type="button" data-close-history style="background:none; border:none; font-size:1.2rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-curso-historial" title="Guía interactiva paso a paso">
+                            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                        </button>
+                        <button type="button" data-close-history style="background:none; border:none; font-size:1.2rem; color:#94a3b8; cursor:pointer;"><i class="fas fa-times"></i></button>
+                    </div>
                 </div>
 
                 <p style="font-size: 0.9rem; color: #64748b; margin-bottom: 15px;">
@@ -1033,6 +1042,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
@@ -1187,10 +1197,15 @@
                     [dateInput, aptoSelect, saveCommentBtn].forEach(el => { if (el) el.disabled = !assigned; });
                     if (commentInput) commentInput.readOnly = !assigned;
 
+                    const uploadLabel = row.querySelector('.js-upload-label');
+                    const assignHint = row.querySelector('.js-assign-first-hint');
+                    if (uploadLabel) uploadLabel.style.display = assigned ? 'flex' : 'none';
+                    if (assignHint) assignHint.style.display = assigned ? 'none' : 'inline';
+
                     updateRowVisibility();
                 } catch (error) {
                     input.checked = previousState;
-                    alert('No se pudo actualizar la asignación del curso.');
+                    alert(error.message || 'No se pudo actualizar la asignación del curso.');
                 } finally {
                     input.disabled = false;
                 }

@@ -539,6 +539,9 @@
             </div>
 
             <div class="header-actions">
+                <button type="button" class="btn-top-action btn-top-action--ghost js-start-erp-tour" data-tour="puestos-edit" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 <a href="{{ route('puestos.index') }}" class="btn-top-action btn-top-action--ghost">
                     <i class="fas fa-arrow-left"></i> Volver al Catálogo
                 </a>
@@ -660,13 +663,49 @@
                     @csrf
 
                     @if ($episDisponibles->isEmpty())
-                        <div class="epis-empty">
-                            <i class="fas fa-hard-hat fa-2x mb-2 text-muted"></i>
-                            <p class="mb-1">Todavía no hay EPIs activos en el catálogo.</p>
-                            <a href="{{ route('epis.index') }}" style="font-weight: 800; color: #0369a1;">
-                                Ir a Gestionar Catálogo de EPIs <i class="fas fa-arrow-right ml-1"></i>
-                            </a>
-                        </div>
+                        @if(isset($episInactivosAsignados) && $episInactivosAsignados->isNotEmpty())
+                            <div class="d-flex flex-column mb-3" style="gap: 8px;">
+                                @foreach($episInactivosAsignados as $epiBaja)
+                                    <div class="epi-assigned-item js-inactive-epi-item"
+                                        id="inactive-epi-{{ $epiBaja->id }}"
+                                        style="background: #fffbeb; border: 1px dashed #f59e0b;">
+                                        <input type="hidden" name="epis_inactivos_mantener[]" value="{{ $epiBaja->id }}" id="keep-inactive-{{ $epiBaja->id }}">
+
+                                        <div style="min-width: 0; flex: 1;">
+                                            <div class="epi-item-title-row">
+                                                <span class="epi-item-name" style="color: #92400e; text-decoration: line-through;">{{ $epiBaja->nombre }}</span>
+                                                <span class="badge badge-warning" style="font-size: 0.68rem; font-weight: 800; background: #fef3c7; color: #b45309; border: 1px solid #fcd34d;">
+                                                    <i class="fas fa-exclamation-triangle mr-1"></i> DADO DE BAJA (NO CUENTA EN PERFIL)
+                                                </span>
+                                            </div>
+                                            <span class="puesto-assign-item__desc" style="color: #b45309; font-weight: 600;">
+                                                Equipo retirado/no homologado ({{ (int) ($epiBaja->pivot->cantidad ?? 1) }} uds.). Elimínalo de la lista y guarda para limpiar el perfil.
+                                            </span>
+                                        </div>
+
+                                        <button type="button"
+                                                class="btn-epi-remove js-btn-remove-inactive-epi"
+                                                data-epi-id="{{ $epiBaja->id }}"
+                                                title="Retirar definitivamente este EPI obsoleto del puesto">
+                                            <i class="fas fa-trash-alt"></i>
+                                        </button>
+                                    </div>
+                                @endforeach
+                            </div>
+                            <div class="mt-3 pt-3 border-top d-flex justify-content-end">
+                                <button type="submit" class="btn-save">
+                                    <i class="fas fa-save"></i> Guardar Dotación de EPIs
+                                </button>
+                            </div>
+                        @else
+                            <div class="epis-empty">
+                                <i class="fas fa-hard-hat fa-2x mb-2 text-muted"></i>
+                                <p class="mb-1">Todavía no hay EPIs activos en el catálogo.</p>
+                                <a href="{{ route('epis.index') }}" style="font-weight: 800; color: #0369a1;">
+                                    Ir a Gestionar Catálogo de EPIs <i class="fas fa-arrow-right ml-1"></i>
+                                </a>
+                            </div>
+                        @endif
                     @else
                         @php
                             $categoriasEpi = $episDisponibles->pluck('categoria')->filter()->unique()->sort()->values();
@@ -962,6 +1001,9 @@
             <div class="modal-content" style="border-radius: 14px; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.1);">
                 <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; border-radius: 14px 14px 0 0; padding: 18px 24px;">
                     <h5 class="modal-title" style="font-weight: 800; color: #0f2942;"><i class="fas fa-sliders-h mr-2 text-primary"></i> Parametrizar y Homologar Documento Oficial</h5>
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-puesto-config-pdf" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Cerrar">
                         <span aria-hidden="true">&times;</span>
                     </button>
@@ -1049,6 +1091,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             // 1. GESTIÓN DE PESTAÑAS (CURSOS vs EPIS)
@@ -1240,6 +1283,11 @@
 
             document.querySelectorAll('.js-epi-qty-input').forEach(input => {
                 input.addEventListener('input', recalculateEpiTotals);
+                input.addEventListener('change', function () {
+                    const parsed = parseInt(this.value || '1', 10);
+                    this.value = Number.isFinite(parsed) ? Math.max(1, Math.min(99, parsed)) : 1;
+                    recalculateEpiTotals();
+                });
             });
 
             if (searchEpis) searchEpis.addEventListener('input', filterAvailableCatalog);

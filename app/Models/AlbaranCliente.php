@@ -38,6 +38,7 @@ class AlbaranCliente extends Model
         'ot',
         'pedido_cliente',
         'titulo',
+        'descripcion',
         'lista_articulos',
         'total',
         'estado',
@@ -82,6 +83,33 @@ class AlbaranCliente extends Model
             'albaran_cliente_id',
             'pedido_cliente_id'
         )->withPivot('importe_imputado')->withTimestamps();
+    }
+
+    public function imputacionesBolsas(): HasMany
+    {
+        return $this->hasMany(AlbaranBolsaImputacion::class, 'albaran_id')->orderBy('orden');
+    }
+
+    public function bolsas(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Bolsa::class,
+            'albaran_bolsa_imputaciones',
+            'albaran_id',
+            'bolsa_id'
+        )->withPivot('importe_imputado', 'orden')->withTimestamps();
+    }
+
+    /**
+     * Regla crítica de edición: saldo disponible de la bolsa restituyendo
+     * lo que este albarán ya tuviera imputado en ella.
+     */
+    public function disponibleParaBolsa(Bolsa $bolsa): float
+    {
+        $saldoActual = $bolsa->saldoDisponible();
+        $previo = (float) ($this->imputacionesBolsas()->where('bolsa_id', $bolsa->id)->value('importe_imputado') ?? 0.0);
+
+        return round($saldoActual + $previo, 2);
     }
 
     /**

@@ -37,6 +37,9 @@ Route::middleware('auth')->group(function () {
     // Panel principal y preferencias del dashboard.
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
     Route::post('/dashboard/panel-order', [DashboardController::class, 'updatePanelOrder'])->name('dashboard.panel-order.update');
+    Route::post('/dashboard/chart-preferences', [DashboardController::class, 'updateChartPreferences'])->name('dashboard.chart-preferences.update');
+    Route::post('/dashboard/custom-charts', [DashboardController::class, 'storeCustomChart'])->name('dashboard.custom-charts.store');
+    Route::delete('/dashboard/custom-charts/{chartId}', [DashboardController::class, 'destroyCustomChart'])->name('dashboard.custom-charts.destroy');
     require __DIR__ . '/modules/projects.php';
     require __DIR__ . '/modules/documents.php';
     require __DIR__ . '/modules/commercial.php';

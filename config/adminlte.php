@@ -405,15 +405,14 @@ return [
         [
             'text' => 'Herramientas',
             'icon' => 'fas fa-fw fa-tools',
-            
-            'can'  => ['herramientas.view'],
+            'can'  => ['equipos.view', 'herramientas.view', 'calibrables.view'],
             'submenu' => [
                 [
                     'text' => 'Equipos informáticos',
                     'url' => 'equipos',
                     'icon' => 'fas fa-fw fa-desktop',
                     'active' => ['equipos*'],
-                    'can' => 'herramientas.view',
+                    'can' => 'equipos.view',
                 ],
                 [
                     'text' => 'Herramientas de planta',
@@ -427,7 +426,7 @@ return [
                     'url' => 'calibrables', 
                     'icon' => 'fas fa-fw fa-ruler-combined',
                     'active' => ['calibrables*'], 
-                    'can' => 'herramientas.view',
+                    'can' => 'calibrables.view',
                 ],
             ],
         ],

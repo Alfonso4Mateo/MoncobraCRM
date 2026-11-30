@@ -4,7 +4,7 @@
 
 @section('content')
     <section class="cliente-edit-ui">
-        <header class="cliente-edit-topbar">
+        <header class="cliente-edit-topbar d-flex flex-wrap justify-content-between align-items-center" style="gap:10px;">
             <nav aria-label="breadcrumb" class="cliente-edit-breadcrumbs">
                 <a href="{{ route('clientes.index') }}">Clientes</a>
                 <span><i class="fas fa-chevron-right" aria-hidden="true"></i></span>
@@ -12,6 +12,9 @@
                 <span><i class="fas fa-chevron-right" aria-hidden="true"></i></span>
                 <strong>Editar Cliente</strong>
             </nav>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="clientes-edit" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+            </button>
         </header>
 
         <section class="cliente-edit-head">
@@ -138,4 +141,8 @@
 
 @section('css')
     @vite(['resources/css/clientes-edit.css'])
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

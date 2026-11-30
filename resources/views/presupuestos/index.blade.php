@@ -14,6 +14,9 @@
         </div>
 
         <div class="presupuestos-actions">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="presupuestos-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             @if(auth()->check() && in_array(auth()->user()->role, ['admin','superadmin'], true))
                 <a href="{{ route('presupuestos.correlativo.edit') }}" class="presupuestos-create-btn">
                     <i class="fas fa-cog"></i>
@@ -133,6 +136,9 @@
                     </thead>
                     <tbody>
                         @forelse ($presupuestos as $presupuesto)
+                            @php
+                                $tienePedido = $presupuesto->pedidoCliente !== null;
+                            @endphp
                             <tr>
                                 <td data-label="Número">
                                     <span class="presupuesto-reference">{{ $presupuesto->numero }}</span>
@@ -185,9 +191,15 @@
 
                                         <!-- Editar -->
                                         @can('presupuestos.manage')
-                                            <a href="{{ route('presupuestos.edit', $presupuesto) }}" class="presupuesto-action-btn presupuesto-action-btn--edit" aria-label="Editar presupuesto" title="Editar presupuesto">
-                                                <i class="fas fa-pen"></i>
-                                            </a>
+                                            @if ($tienePedido)
+                                                <button type="button" class="presupuesto-action-btn presupuesto-action-btn--edit" disabled title="No se puede editar porque ya tiene un pedido asociado">
+                                                    <i class="fas fa-pen"></i>
+                                                </button>
+                                            @else
+                                                <a href="{{ route('presupuestos.edit', $presupuesto) }}" class="presupuesto-action-btn presupuesto-action-btn--edit" aria-label="Editar presupuesto" title="Editar presupuesto">
+                                                    <i class="fas fa-pen"></i>
+                                                </a>
+                                            @endif
                                         @endcan
 
                                         <!-- Eliminar -->
@@ -206,15 +218,22 @@
                                         @endcan
 
                                         <!-- Crear Pedido (OJO: En el futuro requerirá permiso de pedidos.manage) -->
-                                        @if(in_array($estado, ['pendiente', 'pedido_pendiente'], true))
+                                        @if(!$tienePedido && in_array($estado, ['pendiente', 'pedido_pendiente', 'aceptado'], true))
                                             <a href="{{ route('pedidos-clientes.create', ['presupuesto_id' => $presupuesto->id]) }}" class="presupuesto-action-btn presupuesto-action-btn--order" aria-label="Crear pedido" title="Crear pedido">
                                                 <i class="fas fa-cart-plus"></i>
                                             </a>
                                         @else
-                                            <button type="button" class="presupuesto-action-btn presupuesto-action-btn--order" disabled title="No es posible crear pedido desde un presupuesto {{ $estado }}">
+                                            <button type="button" class="presupuesto-action-btn presupuesto-action-btn--order" disabled title="{{ $tienePedido ? 'Ya tiene un pedido asociado' : 'No es posible crear pedido desde un presupuesto rechazado' }}">
                                                 <i class="fas fa-cart-plus"></i>
                                             </button>
                                         @endif
+
+                                        <!-- Crear Pedido Bolsa -->
+                                        @can('pedidos.manage')
+                                            <a href="{{ route('bolsas.create', ['presupuesto_id' => $presupuesto->id]) }}" class="presupuesto-action-btn" aria-label="Crear pedido bolsa" title="Crear Pedido Bolsa" style="color: #f59e0b;">
+                                                <i class="fas fa-wallet"></i>
+                                            </a>
+                                        @endcan
 
                                         <!-- Cambiar Estado (Requiere manage) -->
                                         @can('presupuestos.manage')
@@ -334,6 +353,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const deleteForm = document.getElementById('presupuesto-delete-form');

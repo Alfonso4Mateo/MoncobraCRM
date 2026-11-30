@@ -15,7 +15,10 @@
         <h1>{{ $editing ? 'Editar ficha de herramienta' : 'Nueva herramienta de planta' }}</h1>
         <p>Registra la información operativa y de mantenimiento del equipo.</p>
     </div>
-    <a href="{{ route('herramientas.index') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i>Volver al catálogo</a>
+    <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+        <button type="button" class="btn btn-light js-start-erp-tour" data-tour="planta-form" title="Guía interactiva paso a paso"><i class="fas fa-question-circle mr-1"></i>¿Cómo funciona?</button>
+        <a href="{{ route('herramientas.index') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i>Volver al catálogo</a>
+    </div>
 </div>
 @stop
 
@@ -252,3 +255,7 @@
 @include('herramientas.partials.modal-ubicacion')
 @include('herramientas.partials.modal-clase')
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

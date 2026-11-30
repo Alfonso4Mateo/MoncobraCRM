@@ -43,9 +43,14 @@
             <h1 class="erp-title mt-1">Gestión de Clases</h1>
             <p class="erp-subtitle">Administración de categorías para clasificar los artículos del inventario.</p>
         </div>
-        <button type="button" class="btn-erp-primary" id="btnOpenCrearClase">
-            <i class="fas fa-plus"></i> Nueva Clase
-        </button>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="clases-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <button type="button" class="btn-erp-primary" id="btnOpenCrearClase">
+                <i class="fas fa-plus"></i> Nueva Clase
+            </button>
+        </div>
     </div>
 
     @if(session('success'))
@@ -117,7 +122,12 @@
             @csrf
             <div class="erp-modal-header">
                 <h5 class="erp-modal-title"><i class="fas fa-tags mr-2 text-primary"></i> Crear Nueva Clase</h5>
-                <button type="button" class="erp-modal-close" data-close-modal="modalCrearClase">&times;</button>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-clase-crear" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" class="erp-modal-close" data-close-modal="modalCrearClase">&times;</button>
+                </div>
             </div>
             <div class="erp-modal-body">
                 <label class="erp-label" for="crear-clase-nombre">Nombre de la Clase <span class="text-danger">*</span></label>
@@ -139,7 +149,12 @@
             @method('PUT')
             <div class="erp-modal-header">
                 <h5 class="erp-modal-title"><i class="fas fa-pen mr-2 text-primary"></i> Editar Clase</h5>
-                <button type="button" class="erp-modal-close" data-close-modal="modalEditarClase">&times;</button>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-clase-editar" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" class="erp-modal-close" data-close-modal="modalEditarClase">&times;</button>
+                </div>
             </div>
             <div class="erp-modal-body">
                 <label class="erp-label" for="editar-clase-nombre">Nombre de la Clase <span class="text-danger">*</span></label>
@@ -155,6 +170,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
 (function () {
     const openModal = (id) => {

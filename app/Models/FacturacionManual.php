@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\Auditable;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Spatie\Activitylog\Models\Activity;
 
 class FacturacionManual extends Model
@@ -17,11 +18,15 @@ class FacturacionManual extends Model
     protected $fillable = [
         'pedido_id',
         'importe',
-        'concepto'
+        'concepto',
+    ];
+
+    protected $casts = [
+        'importe' => 'decimal:2',
     ];
 
     // 3. Relación: Una facturación manual PERTENECE A un Pedido Cliente
-    public function pedidoCliente()
+    public function pedidoCliente(): BelongsTo
     {
         return $this->belongsTo(PedidoCliente::class, 'pedido_id');
     }

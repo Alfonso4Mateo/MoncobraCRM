@@ -15,7 +15,10 @@
         <h1>{{ $editing ? 'Editar ficha metrológica' : 'Registrar aparato calibrable' }}</h1>
         <p>Documenta la trazabilidad, exactitud y ciclo de calibración del instrumento.</p>
     </div>
-    <a href="{{ route('calibrables.index') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i>Volver a metrología</a>
+    <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+        <button type="button" class="btn btn-light js-start-erp-tour" data-tour="calibrables-form" title="Guía interactiva paso a paso"><i class="fas fa-question-circle mr-1"></i>¿Cómo funciona?</button>
+        <a href="{{ route('calibrables.index') }}" class="btn btn-light"><i class="fas fa-arrow-left mr-1"></i>Volver a metrología</a>
+    </div>
 </div>
 @stop
 
@@ -241,3 +244,7 @@
 @include('herramientas.partials.modal-ubicacion')
 @include('herramientas.partials.modal-clase')
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

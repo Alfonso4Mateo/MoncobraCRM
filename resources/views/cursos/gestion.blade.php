@@ -39,6 +39,9 @@
                     <small>Editar, revisar o eliminar cursos existentes</small>
                 </div>
                 <div class="gestion-actions">
+                    <button type="button" class="cursos-btn cursos-btn--soft js-start-erp-tour" data-tour="cursos-gestion" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle mr-2"></i> ¿Cómo funciona?
+                    </button>
                     <a href="{{ route('cursos.index') }}" class="cursos-btn cursos-btn--soft">
                         <i class="fas fa-arrow-left mr-2"></i> Volver al catálogo
                     </a>
@@ -92,6 +95,7 @@
 
                             @foreach($cursosGrupo as $curso)
                                 <tr class="collapse show grupo-{{ $safeId }} fila-curso" 
+                                    data-group=".grupo-{{ $safeId }}"
                                     data-validez="{{ $curso->meses_validez ?: 9999 }}" 
                                     data-asignados="{{ $curso->personal_count }}">
                                     
@@ -154,6 +158,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function() {
             const buscador = document.getElementById('buscador-gestion');
@@ -193,13 +198,17 @@
 
             // 2. Lógica visual para rotar las flechas
             $('.collapse').on('show.bs.collapse', function () {
-                const target = '.' + this.classList[1]; 
-                $(`tr[data-target="${target}"] i`).removeClass('fa-chevron-right').addClass('fa-chevron-down');
+                const target = this.getAttribute('data-group');
+                if (target) {
+                    $(`tr[data-target="${target}"] i`).removeClass('fa-chevron-right').addClass('fa-chevron-down');
+                }
             });
 
             $('.collapse').on('hide.bs.collapse', function () {
-                const target = '.' + this.classList[1]; 
-                $(`tr[data-target="${target}"] i`).removeClass('fa-chevron-down').addClass('fa-chevron-right');
+                const target = this.getAttribute('data-group');
+                if (target) {
+                    $(`tr[data-target="${target}"] i`).removeClass('fa-chevron-down').addClass('fa-chevron-right');
+                }
             });
 
             // 3. Lógica de ordenamiento Intra-grupo

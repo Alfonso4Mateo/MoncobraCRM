@@ -10,6 +10,9 @@
             <p>Ficha técnica, trazabilidad metrológica e historial de calibraciones.</p>
         </div>
         <div class="cal-detail-actions">
+            <button type="button" class="cal-btn cal-btn-soft js-start-erp-tour" data-tour="calibrables-show" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('calibrables.index') }}" class="cal-btn cal-btn-soft">
                 <i class="fas fa-arrow-left"></i> Volver
             </a>
@@ -128,6 +131,13 @@
 @if(session('success'))
     <div class="alert alert-success mt-3" style="font-size: 13px; font-weight: 700; background: #dff3e9; color: #08734e; border: 0;">
         <i class="fas fa-check-circle mr-2"></i>{{ session('success') }}
+    </div>
+@endif
+@if($errors->any())
+    <div class="alert alert-danger mt-3" style="font-size: 13px; font-weight: 700; background: #fee1df; color: #c92328; border: 0;">
+        <ul class="mb-0">
+            @foreach($errors->all() as $error) <li>{{ $error }}</li> @endforeach
+        </ul>
     </div>
 @endif
 
@@ -311,7 +321,12 @@
 <!-- Modal para registrar una nueva calibración/certificado -->
 <div class="detail-modal" id="event-modal">
     <div class="detail-dialog">
-        <h2>Añadir Registro</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 4px;">
+            <h2 style="margin: 0;">Añadir Registro</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-evento" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p>Añade un nuevo certificado de calibración, reporta un fallo de tolerancia o documenta un movimiento interno.</p>
         
         <form method="POST" action="{{ route('calibrables.eventos.store', $herramienta) }}" enctype="multipart/form-data">
@@ -380,3 +395,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

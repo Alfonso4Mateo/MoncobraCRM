@@ -17,7 +17,10 @@
             <h1 class="m-0">Listado de Personal</h1>
             <p class="page-subtitle">Administra los accesos y roles de tu equipo de trabajo.</p>
         </div>
-        <div class="col-sm-6 header-actions">
+        <div class="col-sm-6 header-actions d-flex flex-wrap justify-content-sm-end align-items-center" style="gap:8px;">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="usuarios-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('users.create') }}" class="btn-create-user">
                 <i class="fas fa-user-plus"></i>
                 Crear Usuario
@@ -205,6 +208,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.querySelectorAll('.toggle-active-btn').forEach(button => {
             button.addEventListener('click', function() {

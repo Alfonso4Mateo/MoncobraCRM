@@ -1,0 +1,55 @@
+/* Estilos globales para el botón "¿Cómo funciona?" y z-index de Driver.js sobre modales */
+.driver-overlay {
+    z-index: 200000 !important;
+}
+
+.driver-popover {
+    z-index: 200001 !important;
+}
+
+.js-start-erp-tour {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+.crm-btn.btn-sm.js-start-erp-tour {
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    line-height: 1.25;
+}
+
+.presupuesto-card > header .js-start-erp-tour {
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    background: rgba(255, 255, 255, 0.16);
+    border-color: rgba(255, 255, 255, 0.35);
+    color: #ffffff !important;
+}
+
+.presupuesto-card > header .js-start-erp-tour:hover {
+    background: rgba(255, 255, 255, 0.28);
+    color: #ffffff !important;
+}
+
+.modal-header .js-start-erp-tour {
+    padding: 4px 10px;
+    font-size: 0.76rem;
+    margin-left: auto;
+    margin-right: 8px;
+}
+
+.corr-hero.d-flex {
+    flex-direction: row;
+    align-items: flex-start;
+    justify-content: space-between;
+}
+
+@media (max-width: 768px) {
+    .corr-hero.d-flex {
+        flex-direction: column;
+    }
+}

@@ -152,10 +152,10 @@
 
     <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom: 15px;">
         <tr>
-            <td width="50%" valign="top">
+            <td width="35%" valign="top">
                 <img src="{{ public_path('images/moncobra-1l.png') }}" alt="logo" style="max-height: 80px; max-width: 250px;">
             </td>
-            <td width="70%" align="right" valign="top">
+            <td width="65%" align="right" valign="top">
                 <img src="{{ public_path('images/aenor.png') }}" alt="aenor" style="max-height: 80px; margin-left: 5px;">
                 <img src="{{ public_path('images/aenor2.png') }}" alt="aenor2" style="max-height: 80px; margin-left: 5px;">
                 <img src="{{ public_path('images/aenor3.jpg') }}" alt="aenor3" style="max-height: 80px; margin-left: 5px;">
@@ -291,7 +291,8 @@
                     $cantidad = (float) ($line['cantidad'] ?? 0);
                     $precioUnitario = (float) ($line['precio_unitario'] ?? ($line['precio'] ?? 0));
                     $margen = (float) ($line['margen'] ?? 0);
-                    $precioConMargen = isset($line['precio_con_margen']) ? (float) $line['precio_con_margen'] : ($precioUnitario * (1 + ($margen / 100)));
+                    $precioConMargen = round($precioUnitario * (1 + ($margen / 100)), 2);
+                    $totalLinea = round($cantidad * $precioConMargen, 2);
                     $medida = $line['medida'] ?? ($line['unidad'] ?? null);
                     $medida = is_string($medida) ? trim($medida) : $medida;
 
@@ -305,7 +306,7 @@
                     <td align="right" class="evitar-salto">{{ number_format($cantidad, 2, ',', '.') }}</td>
                     <td align="center">{{ $medida ? e($medida) : '' }}</td>
                     <td align="right" class="evitar-salto">{{ number_format($precioConMargen, 2, ',', '.') }} €</td>
-                    <td align="right" class="evitar-salto">{{ number_format($line['total'] ?? 0, 2, ',', '.') }} €</td>
+                    <td align="right" class="evitar-salto">{{ number_format($totalLinea, 2, ',', '.') }} €</td>
                 </tr>
             @endforeach
         </tbody>

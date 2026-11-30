@@ -3,7 +3,10 @@
 @section('title', 'Configuración de Alertas automatizadas')
 
 @section('content_header')
-<div style="display: flex; gap: 10px; margin-bottom: 20px;">
+<div style="display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap;">
+    <button type="button" class="config-btn config-btn-light js-start-erp-tour" data-tour="herramientas-alertas-config" title="Guía interactiva paso a paso">
+        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+    </button>
     <a href="{{ route('alertas.index') }}" class="config-btn config-btn-light">
         <i class="fas fa-arrow-left"></i> Volver al catálogo
     </a>
@@ -214,3 +217,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection

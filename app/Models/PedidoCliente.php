@@ -283,24 +283,40 @@ class PedidoCliente extends Model
         $firma = fn (array $l) => mb_strtolower(trim((string) ($l['descripcion'] ?? '')))
             . '|' . mb_strtolower(trim((string) ($l['medida'] ?? $l['unidad'] ?? '')));
 
-        $consumos = [];
+        $consumosCant = [];
+        $consumosTotal = [];
         foreach ($this->albaranesEfectivos() as $alb) {
             if (in_array($alb->estado, ['cancelado', 'rechazado'], true) || (int) $alb->id === (int) $excluirAlbaranId) {
                 continue;
             }
             foreach ((array) $alb->lista_articulos as $l) {
-                $consumos[$firma((array) $l)] = ($consumos[$firma((array) $l)] ?? 0) + (float) ($l['cantidad'] ?? 0);
+                $k = $firma((array) $l);
+                $consumosCant[$k] = ($consumosCant[$k] ?? 0) + (float) ($l['cantidad'] ?? 0);
+                $consumosTotal[$k] = ($consumosTotal[$k] ?? 0) + (float) ($l['total'] ?? 0);
             }
         }
 
         foreach ($pendientes as &$l) {
             $k = $firma($l);
-            $uso = min((float) ($l['cantidad'] ?? 0), $consumos[$k] ?? 0);
-            $l['cantidad'] = round((float) $l['cantidad'] - $uso, 2);
-            $consumos[$k] = ($consumos[$k] ?? 0) - $uso;
+            $esImporte = ($l['modo_consumo'] ?? 'cantidad') === 'importe';
+            if ($esImporte) {
+                $uso = min((float) ($l['total'] ?? 0), $consumosTotal[$k] ?? 0);
+                $l['total'] = round((float) ($l['total'] ?? 0) - $uso, 2);
+                $consumosTotal[$k] = ($consumosTotal[$k] ?? 0) - $uso;
+                $l['cantidad'] = $l['total'] > 0.001 ? 1 : 0;
+            } else {
+                $uso = min((float) ($l['cantidad'] ?? 0), $consumosCant[$k] ?? 0);
+                $l['cantidad'] = round((float) $l['cantidad'] - $uso, 2);
+                $consumosCant[$k] = ($consumosCant[$k] ?? 0) - $uso;
+            }
         }
         unset($l);
 
-        return array_values(array_filter($pendientes, fn ($l) => $l['cantidad'] > 0));
+        return array_values(array_filter($pendientes, function ($l) {
+            if (($l['modo_consumo'] ?? 'cantidad') === 'importe') {
+                return round((float) ($l['total'] ?? 0), 2) > 0.001;
+            }
+            return round((float) ($l['cantidad'] ?? 0), 2) > 0;
+        }));
     }
 }

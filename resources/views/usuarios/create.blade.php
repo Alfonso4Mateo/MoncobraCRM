@@ -10,12 +10,15 @@
 @endsection
 
 @section('content_header')
-    <div class="usuarios-create-hero">
+    <div class="usuarios-create-hero d-flex flex-wrap justify-content-between align-items-start" style="gap:10px;">
         <div class="usuarios-create-hero__copy">
             <div class="usuarios-create-crumbs">GESTIÓN DE PERSONAL <span>•</span> AÑADIR TRABAJADOR</div>
             <h1>Registro de nuevo usuario</h1>
             <p>Complete el expediente técnico y de acceso del trabajador. Los campos marcados con asterisco son obligatorios.</p>
         </div>
+        <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="usuarios-create" title="Guía interactiva paso a paso">
+            <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+        </button>
     </div>
 @endsection
 
@@ -162,6 +165,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const roleSelect = document.getElementById('role');

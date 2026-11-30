@@ -12,10 +12,15 @@
             <h1>Editar Artículos del Presupuesto</h1>
             <p>Modifica los productos, cantidades, unidades de medida y márgenes del presupuesto.</p>
         </div>
-        <a href="{{ route('presupuestos.show', $presupuesto) }}" class="presupuesto-detail-btn presupuesto-detail-btn--ghost">
-            <i class="fas fa-arrow-left" aria-hidden="true"></i>
-            Volver al detalle
-        </a>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="presupuesto-detail-btn presupuesto-detail-btn--ghost js-start-erp-tour" data-tour="presupuestos-edit" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle" aria-hidden="true"></i> ¿Cómo funciona?
+            </button>
+            <a href="{{ route('presupuestos.show', $presupuesto) }}" class="presupuesto-detail-btn presupuesto-detail-btn--ghost">
+                <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                Volver al detalle
+            </a>
+        </div>
     </div>
 @endsection
 
@@ -259,6 +264,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         (function () {
             const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[c]));
@@ -327,7 +333,7 @@
                 const cantidad = Math.max(0, safeNumber(item?.cantidad));
                 const precioUnitario = Math.max(0, safeNumber(item?.precio_unitario));
                 const margen = Math.max(0, safeNumber(item?.margen));
-                const precioConMargen = precioUnitario * (1 + (margen / 100));
+                const precioConMargen = Number((precioUnitario * (1 + (margen / 100))).toFixed(2));
                 const total = cantidad * precioConMargen;
 
                 return {
@@ -465,7 +471,7 @@
                     return;
                 }
 
-                const precioConMargen = precioUnitario * (1 + (margen / 100));
+                const precioConMargen = Number((precioUnitario * (1 + (margen / 100))).toFixed(2));
                 const precioConMargenRounded = Number(precioConMargen.toFixed(2));
                 const total = cantidad * precioConMargenRounded;
 
@@ -533,6 +539,7 @@
                             inputDesc.focus();
                         }, 10);
                     } else {
+                        inputDesc.value = '';
                         containerDesc.style.opacity = '0';
                         setTimeout(() => {
                             containerDesc.style.display = 'none';

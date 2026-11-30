@@ -146,6 +146,11 @@
                                 </a>
                             </li>
                             <li class="nav-item">
+                                <a href="{{ route('bolsas.index') }}" class="nav-link {{ request()->routeIs('bolsas.*') ? 'active' : '' }}">
+                                    <i class="far fa-circle nav-icon"></i> <p>Pedidos Bolsa</p>
+                                </a>
+                            </li>
+                            <li class="nav-item">
                                 <a href="{{ route('albaranes.index') }}" class="nav-link {{ request()->routeIs('albaranes.*') ? 'active' : '' }}">
                                     <i class="far fa-circle nav-icon"></i> <p>Albaranes Clientes</p>
                                 </a>

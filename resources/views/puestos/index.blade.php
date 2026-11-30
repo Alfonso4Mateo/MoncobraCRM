@@ -375,7 +375,12 @@
     @php
         $totalPuestos = $puestos->count();
         $totalPersonalAdscrito = $puestos->sum('personal_count');
-        $puestosConMatrizCompleta = $puestos->filter(fn ($p) => ($p->cursos_count ?? 0) > 0 && ($p->epis_count ?? 0) > 0)->count();
+        $puestosConMatrizCompleta = $puestos->filter(function ($p) {
+            $episCount = (int) ($p->epis_count ?? 0);
+            $todosEpisCount = (int) ($p->todos_los_epis_count ?? $episCount);
+            $episBajaCount = max(0, $todosEpisCount - $episCount);
+            return ($p->cursos_count ?? 0) > 0 && $episCount > 0 && $episBajaCount === 0;
+        })->count();
         $totalAsignacionesEpi = $puestos->sum('epis_count');
         $puedeConfigurarPuestos = auth()->user()?->canAny(['cursos.normas', 'cursos.edit']);
     @endphp
@@ -401,6 +406,9 @@
             </div>
 
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" class="puestos-btn puestos-btn--ghost js-start-erp-tour" data-tour="puestos-index" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
                 @can('epis.gestion')
                     <a href="{{ route('epis.index') }}" class="puestos-btn puestos-btn--epi">
                         <i class="fas fa-hard-hat"></i> Catálogo de EPIs
@@ -585,7 +593,7 @@
                 <span class="protocol-banner__icon"><i class="fas fa-tasks"></i></span>
                 <div>
                     <h4>Protocolo de Asignación Automática y Homologación SST</h4>
-                    <p>Al asignar cualquiera de estos perfiles a un trabajador, el sistema inyectará automáticamente sus cursos obligatorios y habilitará la Ficha Oficial de EPIs (`SST-0840-002-1-2 Rev.4`).</p>
+                    <p>Al asignar cualquiera de estos perfiles a un trabajador, el sistema inyectará automáticamente sus cursos obligatorios y habilitará la Ficha Oficial de EPIs (SST-0840-002-1-2 Rev.4).</p>
                 </div>
             </div>
             <span class="puesto-id-pill" style="font-size: 0.75rem; padding: 6px 10px;">Norma: UNE-EN ISO 45001</span>
@@ -594,6 +602,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const searchInput = document.getElementById('search-puestos-input');

@@ -1,7 +1,9 @@
-﻿<?php
+<?php
 
 use App\Http\Controllers\AlbaranClienteController;
+use App\Http\Controllers\AlbaranFacturacionController;
 use App\Http\Controllers\BolsaController;
+use App\Http\Controllers\BolsaRoscoController;
 use App\Http\Controllers\ClienteController;
 use App\Http\Controllers\PedidoController;
 use App\Http\Controllers\PresupuestoController;
@@ -16,25 +18,26 @@ Route::resource('clientes', ClienteController::class);
 Route::post('clientes/{cliente}/favorito', [ClienteController::class, 'toggleFavorito'])->name('clientes.favorito.toggle');
 
 // ---------------------------------------------------------
-// Albaranes de cliente y vistas asociadas.
+// Albaranes de cliente (Nuevo flujo de facturación directa con PDF y multi-bolsa)
 // ---------------------------------------------------------
 // 1º Rutas estáticas
-Route::get('albaranes/correlativo/editar', [AlbaranClienteController::class, 'editCorrelativo'])->name('albaranes.correlativo.edit');
-Route::post('albaranes/correlativo', [AlbaranClienteController::class, 'updateCorrelativo'])->name('albaranes.correlativo.update');
+Route::get('albaranes/correlativo/editar', [AlbaranFacturacionController::class, 'editCorrelativo'])->name('albaranes.correlativo.edit');
+Route::post('albaranes/correlativo', [AlbaranFacturacionController::class, 'updateCorrelativo'])->name('albaranes.correlativo.update');
 
 // 2º Rutas dinámicas
-Route::get('albaranes/{albaran}/pdf', [AlbaranClienteController::class, 'pdfViewer'])->name('albaranes.pdf');
-Route::get('albaranes/{albaran}/pdf/file', [AlbaranClienteController::class, 'streamPdf'])->name('albaranes.pdf.file');
-Route::get('albaranes/{albaran}/pdf/download', [AlbaranClienteController::class, 'downloadPdf'])->name('albaranes.pdf.download');
-Route::get('albaranes/{albaran}/preview', [AlbaranClienteController::class, 'preview'])->name('albaranes.preview');
-Route::get('albaranes/{albaran}/editar', [AlbaranClienteController::class, 'edit'])
+Route::get('albaranes/{albaran}/pdf', [AlbaranFacturacionController::class, 'preview'])->name('albaranes.pdf');
+Route::get('albaranes/{albaran}/pdf/file', [AlbaranFacturacionController::class, 'streamPdf'])->name('albaranes.pdf.file');
+Route::get('albaranes/{albaran}/pdf/download', [AlbaranFacturacionController::class, 'downloadPdf'])->name('albaranes.pdf.download');
+Route::get('albaranes/{albaran}/preview', [AlbaranFacturacionController::class, 'preview'])->name('albaranes.preview');
+Route::get('albaranes/{albaran}/editar', [AlbaranFacturacionController::class, 'edit'])
     ->whereNumber('albaran')
     ->name('albaranes.edit');
-Route::put('albaranes/{albaran}', [AlbaranClienteController::class, 'update'])->name('albaranes.update');
-Route::patch('albaranes/{albaran}/estado', [AlbaranClienteController::class, 'updateEstado'])->name('albaranes.estado.update');
-Route::patch('albaranes/{albaran}/desvincular', [AlbaranClienteController::class, 'desvincular'])->name('albaranes.desvincular');
+Route::put('albaranes/{albaran}', [AlbaranFacturacionController::class, 'update'])->name('albaranes.update');
+Route::patch('albaranes/{albaran}/estado', [AlbaranFacturacionController::class, 'updateEstado'])->name('albaranes.estado.update');
+Route::patch('albaranes/{albaran}/desvincular', [AlbaranFacturacionController::class, 'desvincular'])->name('albaranes.desvincular');
+
 // 3º Resource
-Route::resource('albaranes', AlbaranClienteController::class)
+Route::resource('albaranes', AlbaranFacturacionController::class)
     ->parameters(['albaranes' => 'albaran'])
     ->except(['edit', 'update']);
 
@@ -65,17 +68,21 @@ Route::delete('centros-costes/{centroCoste}', [CentroCosteController::class, 'de
 // ---------------------------------------------------------
 // Proveedores, bolsa y pedidos base.
 // ---------------------------------------------------------
-// --- Bolsas globales ---
-Route::get('/bolsas', [BolsaController::class, 'index'])->name('bolsas.index');
-Route::get('/bolsas/crear', [BolsaController::class, 'create'])->name('bolsas.create');
-Route::post('/bolsas', [BolsaController::class, 'store'])->name('bolsas.store');
-Route::get('/bolsas/{bolsa}/editar', [BolsaController::class, 'edit'])->name('bolsas.edit');
-Route::put('/bolsas/{bolsa}', [BolsaController::class, 'update'])->name('bolsas.update');
-Route::get('/bolsas/{bolsa}', [BolsaController::class, 'show'])->name('bolsas.show');
-Route::get('/bolsas-fungibles', [BolsaController::class, 'fungiblesDisponibles'])->name('bolsas.fungibles');
-Route::get('/lineas-bolsa/{linea}/desglose', [BolsaController::class, 'lineaDesglose'])->name('lineas-bolsa.desglose');
-Route::delete('/bolsas/{bolsa}', [BolsaController::class, 'destroy'])->name('bolsas.destroy');
-Route::patch('/bolsas/{bolsa}/quitar-partida/{pedido}', [BolsaController::class, 'quitarPartida'])->name('bolsas.quitar-partida');
+// ---------------------------------------------------------
+// Bolsas de clientes (Nuevo flujo de roscos de 4 segmentos)
+// ---------------------------------------------------------
+Route::get('/bolsas', [BolsaRoscoController::class, 'index'])->name('bolsas.index');
+Route::get('/bolsas/crear', [BolsaRoscoController::class, 'create'])->name('bolsas.create');
+Route::post('/bolsas', [BolsaRoscoController::class, 'store'])->name('bolsas.store');
+Route::get('/bolsas/{bolsa}/editar', [BolsaRoscoController::class, 'edit'])->name('bolsas.edit');
+Route::put('/bolsas/{bolsa}', [BolsaRoscoController::class, 'update'])->name('bolsas.update');
+Route::get('/bolsas/{bolsa}', [BolsaRoscoController::class, 'show'])->name('bolsas.show');
+Route::delete('/bolsas/{bolsa}', [BolsaRoscoController::class, 'destroy'])->name('bolsas.destroy');
+
+// API Helpers para formularios
+Route::get('/api/clientes/{cliente}/bolsas-disponibles', [BolsaRoscoController::class, 'bolsasClienteJson'])->name('api.clientes.bolsas');
+Route::get('/api/clientes/{cliente}/pedidos-disponibles', [PedidoController::class, 'pedidosClienteJson'])->name('api.clientes.pedidos');
+Route::get('/api/clientes/{cliente}/presupuestos-disponibles', [BolsaRoscoController::class, 'presupuestosCliente'])->name('api.clientes.presupuestos');
 
 
 // ---------------------------------------------------------

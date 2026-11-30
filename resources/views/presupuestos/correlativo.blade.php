@@ -8,10 +8,15 @@
 
 @section('content')
     <section class="corr-page">
-        <header class="corr-hero">
-            <p class="corr-eyebrow">Ajustes avanzados</p>
-            <h1 class="corr-title">Correlativo de presupuestos</h1>
-            <p class="corr-subtitle">Define el formato y el siguiente número para mantener una numeración consistente en el proyecto activo.</p>
+        <header class="corr-hero d-flex flex-wrap justify-content-between align-items-start" style="gap:12px;">
+            <div>
+                <p class="corr-eyebrow">Ajustes avanzados</p>
+                <h1 class="corr-title">Correlativo de presupuestos</h1>
+                <p class="corr-subtitle">Define el formato y el siguiente número para mantener una numeración consistente en el proyecto activo.</p>
+            </div>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="presupuestos-correlativo" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
         </header>
 
         <article class="corr-card">
@@ -53,7 +58,7 @@
                 <div class="corr-field">
                     <label for="formato" class="corr-label">Formato base</label>
                     <input type="text" id="formato" name="formato" class="corr-input" value="{{ old('formato', $formatoActual) }}" placeholder="PR-26-0000" required>
-                    <p class="corr-help">Debe terminar en <strong>-0000</strong> (cuatro ceros). Puedes cambiar las letras y el año libremente. Ejemplo: <strong>AIRBUS-26-0000</strong>.</p>
+                    <p class="corr-help">Puedes incluir <strong>0000</strong> donde quieras el número, o usar un prefijo literal al que se añadirá el correlativo. Ejemplos: <strong>AIRBUS-26-0000</strong> y <strong>2026_TAU_WK46_PSM</strong>.</p>
                     @error('formato')
                         <p class="corr-error">{{ $message }}</p>
                     @enderror
@@ -78,6 +83,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const formatoInput = document.getElementById('formato');
@@ -88,17 +94,14 @@
             const formato = formatoInput.value.trim();
             const next = parseInt(nextInput.value) || 0;
 
-            // Verificamos que termine en guion y cuatro ceros (-0000)
-            if (formato.endsWith('-0000')) {
-                // Cortamos los últimos 4 caracteres (el "-0000") para quedarnos con el prefijo
-                const prefix = formato.slice(0, -4); 
-                // Rellenamos el nuevo número para que siempre tenga 4 posiciones (ej. 1 -> 0001)
+            if (formato) {
                 const paddedNext = String(next).padStart(4, '0');
-                
-                previewText.textContent = prefix + paddedNext;
+                previewText.textContent = formato.includes('0000')
+                    ? formato.replace('0000', paddedNext)
+                    : formato + paddedNext;
                 previewText.style.color = "inherit";
             } else {
-                previewText.textContent = 'El formato debe terminar obligatoriamente en -0000';
+                previewText.textContent = 'Introduce un formato base';
                 previewText.style.color = "red";
             }
         }

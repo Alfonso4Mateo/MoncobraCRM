@@ -47,9 +47,14 @@
             <h1 class="erp-title mt-1">Gestión de Almacenes</h1>
             <p class="erp-subtitle">Administración de ubicaciones físicas, códigos logísticos y existencias asociadas.</p>
         </div>
-        <button type="button" class="btn-erp-primary" id="btnOpenCrearAlmacen">
-            <i class="fas fa-plus"></i> Nuevo Almacén
-        </button>
+        <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+            <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="almacenes-index" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <button type="button" class="btn-erp-primary" id="btnOpenCrearAlmacen">
+                <i class="fas fa-plus"></i> Nuevo Almacén
+            </button>
+        </div>
     </div>
 
     @if(session('success'))
@@ -143,7 +148,12 @@
             @csrf
             <div class="erp-modal-header">
                 <h5 class="erp-modal-title"><i class="fas fa-warehouse mr-2 text-primary"></i> Crear Nuevo Almacén</h5>
-                <button type="button" class="erp-modal-close" data-close-modal="modalCrearAlmacen">&times;</button>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-almacen-crear" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" class="erp-modal-close" data-close-modal="modalCrearAlmacen">&times;</button>
+                </div>
             </div>
             <div class="erp-modal-body">
                 <div class="mb-3">
@@ -179,7 +189,12 @@
             @method('PUT')
             <div class="erp-modal-header">
                 <h5 class="erp-modal-title"><i class="fas fa-pen mr-2 text-primary"></i> Editar Almacén</h5>
-                <button type="button" class="erp-modal-close" data-close-modal="modalEditarAlmacen">&times;</button>
+                <div class="d-flex align-items-center" style="gap: 8px;">
+                    <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-almacen-editar" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
+                    <button type="button" class="erp-modal-close" data-close-modal="modalEditarAlmacen">&times;</button>
+                </div>
             </div>
             <div class="erp-modal-body">
                 <div class="mb-3">
@@ -209,6 +224,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
 (function () {
     const openModal = (id) => {

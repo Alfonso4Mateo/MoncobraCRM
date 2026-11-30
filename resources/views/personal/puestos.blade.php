@@ -54,9 +54,14 @@
                 <p class="text-muted mb-0">Define los puestos y cada cuántos meses corresponde el reconocimiento médico. Esa periodicidad se usará para calcular automáticamente la próxima revisión de cada trabajador.</p>
             </div>
 
-            <a href="{{ route('personal.index') }}" class="btn btn-outline-secondary" style="border-radius: 10px; font-weight: 700;">
-                <i class="fas fa-arrow-left mr-2"></i> Volver a Personal
-            </a>
+            <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
+                <button type="button" class="btn btn-outline-secondary js-start-erp-tour" data-tour="personal-puestos" style="border-radius: 10px; font-weight: 700;" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle mr-1"></i> ¿Cómo funciona?
+                </button>
+                <a href="{{ route('personal.index') }}" class="btn btn-outline-secondary" style="border-radius: 10px; font-weight: 700;">
+                    <i class="fas fa-arrow-left mr-2"></i> Volver a Personal
+                </a>
+            </div>
         </div>
 
         <!-- Formulario rápido para crear un puesto de trabajo nuevo -->
@@ -132,7 +137,12 @@
     <!-- Modal de edición -->
     <div class="pt-modal-overlay" id="pt-edit-overlay">
         <div class="pt-modal">
-            <h4><i class="fas fa-pen mr-2"></i> Editar puesto de trabajo</h4>
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px;">
+                <h4 style="margin: 0;"><i class="fas fa-pen mr-2"></i> Editar puesto de trabajo</h4>
+                <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-personal-puesto-editar" title="Guía interactiva paso a paso">
+                    <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                </button>
+            </div>
             <form id="pt-edit-form" method="POST">
                 @csrf
                 @method('PUT')
@@ -154,6 +164,7 @@
 @endsection
 
 @section('js')
+    @vite(['resources/js/ayuda-tours.js'])
     <script>
         function abrirEdicionPuesto(id, nombre, meses) {
             const overlay = document.getElementById('pt-edit-overlay');

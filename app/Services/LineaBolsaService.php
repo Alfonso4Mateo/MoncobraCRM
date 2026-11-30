@@ -66,7 +66,10 @@ class LineaBolsaService
                 isset($lineaPayload['total']) && is_numeric($lineaPayload['total']) ? (float) $lineaPayload['total'] : null
             );
 
-            $lineaExistente = LineaBolsa::where('uid', $uid)->first();
+            $lineaExistente = LineaBolsa::withTrashed()->where('uid', $uid)->first();
+            if ($lineaExistente && $lineaExistente->trashed()) {
+                $lineaExistente->restore();
+            }
 
             // ESCUDO DE SEGURIDAD: si se está reduciendo lo que ESTA partida le aporta a
             // una línea ya existente, no se puede bajar de lo que esta misma partida ya
@@ -89,29 +92,49 @@ class LineaBolsaService
                 }
             }
 
-            $linea = LineaBolsa::updateOrCreate(
-                ['uid' => $uid],
-                [
-                    'proyecto_id' => $partida->proyecto_id,
-                    'id_cliente' => $partida->id_cliente,
+            $datosLinea = [
+                'proyecto_id' => $partida->proyecto_id,
+                'id_cliente' => $partida->id_cliente,
+                'articulo' => trim((string) ($lineaPayload['articulo'] ?? '')) ?: null,
+                'descripcion' => $descripcion,
+                'medida' => trim((string) ($lineaPayload['medida'] ?? ($lineaPayload['unidad'] ?? ''))) ?: null,
+                'modo_consumo' => $modoConsumo,
+                'cantidad' => $cantidad,
+                'precio_unitario' => $precioUnitario,
+                'margen' => $margen,
+                'importe_objetivo' => $total,
+            ];
+
+            if ($lineaExistente) {
+                $lineaExistente->update($datosLinea);
+                $linea = $lineaExistente->fresh();
+            } else {
+                $linea = LineaBolsa::create($datosLinea + [
                     'bolsa_origen_id' => $partida->bolsa_id,
-                    'articulo' => trim((string) ($lineaPayload['articulo'] ?? '')) ?: null,
-                    'descripcion' => $descripcion,
-                    'medida' => trim((string) ($lineaPayload['medida'] ?? ($lineaPayload['unidad'] ?? ''))) ?: null,
-                    'modo_consumo' => $modoConsumo,
-                    'cantidad' => $cantidad,
-                    'precio_unitario' => $precioUnitario,
-                    'margen' => $margen,
-                    'importe_objetivo' => $total,
-                ]
-            );
+                    'uid' => $uid,
+                ]);
+            }
 
             // La aportación de ESTA partida concreta se fija al valor del formulario
             // (si el usuario edita la línea desde esta misma partida, es la fuente de verdad).
-            DB::table('linea_partida')->updateOrInsert(
-                ['linea_id' => $linea->id, 'pedido_id' => $partida->id],
-                ['importe_asignado' => $total, 'updated_at' => now(), 'created_at' => now()]
-            );
+            $pivote = DB::table('linea_partida')
+                ->where('linea_id', $linea->id)
+                ->where('pedido_id', $partida->id);
+
+            if ($pivote->exists()) {
+                $pivote->update([
+                    'importe_asignado' => $total,
+                    'updated_at' => now(),
+                ]);
+            } else {
+                DB::table('linea_partida')->insert([
+                    'linea_id' => $linea->id,
+                    'pedido_id' => $partida->id,
+                    'importe_asignado' => $total,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
 
             $this->recalcularLinea($linea);
         }
@@ -156,16 +179,18 @@ class LineaBolsaService
      * su saldo REAL (sumando todas las partidas que la nutren, no solo
      * esta), listas para que el formulario de albarán las consuma.
      */
-    public function lineasDisponiblesPorPartida(PedidoCliente $partida): array
+    public function lineasDisponiblesPorPartida(PedidoCliente $partida, ?int $excludeAlbaranId = null): array
     {
         return $partida->lineasBolsa()
             ->withCount('partidas')
             ->withSum('partidas as total_asignado', 'linea_partida.importe_asignado')
             ->withSum([
-                'repartos as total_consumido' => fn ($query) => $query->whereHas(
-                    'albaran',
-                    fn ($albaranQuery) => $albaranQuery->whereNotIn('estado', ['cancelado', 'rechazado'])
-                ),
+                'repartos as total_consumido' => fn ($query) => $query
+                    ->whereHas(
+                        'albaran',
+                        fn ($albaranQuery) => $albaranQuery->whereNotIn('estado', ['cancelado', 'rechazado'])
+                    )
+                    ->when($excludeAlbaranId, fn ($q) => $q->where('albaran_id', '!=', $excludeAlbaranId)),
             ], 'importe')
             ->get()
             ->map(function (LineaBolsa $linea) {
@@ -199,16 +224,17 @@ class LineaBolsaService
      * individual. Es lo que alimenta la pantalla de "reparto manual" al
      * facturar: qué partidas hay y cuánto le queda a cada una.
      */
-    public function desglosePorPartida(LineaBolsa $linea): array
+    public function desglosePorPartida(LineaBolsa $linea, ?int $excludeAlbaranId = null): array
     {
         return $linea->partidas()
             ->orderBy('linea_partida.created_at')
             ->get()
-            ->map(function (PedidoCliente $partida) use ($linea) {
+            ->map(function (PedidoCliente $partida) use ($linea, $excludeAlbaranId) {
                 $asignado = (float) $partida->pivot->importe_asignado;
                 $consumido = (float) AlbaranLineaPartida::where('linea_id', $linea->id)
                     ->where('pedido_id', $partida->id)
                     ->whereHas('albaran', fn ($query) => $query->whereNotIn('estado', ['cancelado', 'rechazado']))
+                    ->when($excludeAlbaranId, fn ($q) => $q->where('albaran_id', '!=', $excludeAlbaranId))
                     ->sum('importe');
 
                 return [
@@ -229,28 +255,46 @@ class LineaBolsaService
      * ninguna partida con saldo real (excedente), para que el llamador
      * lo pueda avisar igual que ya se hace con el excedente de bolsa.
      */
-    public function registrarConsumo(AlbaranCliente $albaran, LineaBolsa $linea, float $importeTotal, array $repartoManual = []): float
+    public function registrarConsumo(AlbaranCliente $albaran, LineaBolsa $linea, float $importeTotal, array $repartoManual = [], ?float $cantidadConsumida = null): float
     {
         // Traza técnica de "cuánto ha consumido este albarán de esta línea".
         $partidaPrincipal = $linea->partidas()->orderBy('linea_partida.created_at')->first();
+
+        if (!$partidaPrincipal && !empty($repartoManual)) {
+            $firstPedidoId = (int) ($repartoManual[0]['pedido_id'] ?? 0);
+            if ($firstPedidoId > 0) {
+                $partidaPrincipal = PedidoCliente::find($firstPedidoId);
+            }
+        }
+
+        if (!$partidaPrincipal) {
+            $partidaPrincipal = $albaran->pedidosClientes()->first()
+                ?: PedidoCliente::where('numero_pedido', trim((string) $albaran->pedido_cliente))->first();
+        }
 
         $unitWithMargin = (new DocumentLineNormalizer())->calculateUnitWithMargin(
             (float) $linea->precio_unitario,
             (float) $linea->margen
         );
 
-        AlbaranPedidoLinea::updateOrCreate(
-            ['albaran_id' => $albaran->id, 'linea_id' => $linea->id],
-            [
-                'pedido_id' => $partidaPrincipal?->id ?? 0,
-                'linea_uid' => $linea->uid,
-                'cantidad' => $linea->esPorImporte()
-                    ? 1
-                    : round($importeTotal / max(0.001, $unitWithMargin), 2),
-                'precio_unitario' => (float) $linea->precio_unitario,
-                'total' => round($importeTotal, 2),
-            ]
-        );
+        $cantidadCalculada = $linea->esPorImporte()
+            ? 1.0
+            : ($cantidadConsumida !== null && $cantidadConsumida > 0
+                ? round($cantidadConsumida, 2)
+                : ($unitWithMargin > 0.0001 ? round($importeTotal / $unitWithMargin, 2) : 1.0));
+
+        if ($partidaPrincipal && $partidaPrincipal->id > 0) {
+            AlbaranPedidoLinea::updateOrCreate(
+                ['albaran_id' => $albaran->id, 'linea_id' => $linea->id],
+                [
+                    'pedido_id' => $partidaPrincipal->id,
+                    'linea_uid' => $linea->uid,
+                    'cantidad' => $cantidadCalculada,
+                    'precio_unitario' => (float) $linea->precio_unitario,
+                    'total' => round($importeTotal, 2),
+                ]
+            );
+        }
 
         // Se recalcula desde cero cada vez, para que editar un albarán no acumule repartos viejos.
         AlbaranLineaPartida::where('albaran_id', $albaran->id)->where('linea_id', $linea->id)->delete();
@@ -260,13 +304,29 @@ class LineaBolsaService
             : $this->repartoAutomatico($linea);
 
         $restante = round($importeTotal, 2);
+        $saldosPorPartida = $linea->partidas()
+            ->orderBy('linea_partida.created_at')
+            ->get()
+            ->mapWithKeys(function (PedidoCliente $partida) use ($linea) {
+                $consumido = (float) AlbaranLineaPartida::where('linea_id', $linea->id)
+                    ->where('pedido_id', $partida->id)
+                    ->whereHas('albaran', fn ($query) => $query->whereNotIn('estado', ['cancelado', 'rechazado']))
+                    ->sum('importe');
+
+                return [$partida->id => round(max(0, (float) $partida->pivot->importe_asignado - $consumido), 2)];
+            });
 
         foreach ($tramos as $tramo) {
             if ($restante <= 0.001) {
                 break;
             }
 
-            $importeTramo = min($restante, $tramo['importe']);
+            if (!$saldosPorPartida->has($tramo['pedido_id'])) {
+                continue;
+            }
+
+            $saldoPartida = (float) $saldosPorPartida->get($tramo['pedido_id']);
+            $importeTramo = min($restante, $tramo['importe'], $saldoPartida);
             if ($importeTramo <= 0) {
                 continue;
             }
@@ -279,24 +339,12 @@ class LineaBolsaService
             ]);
 
             $restante = round($restante - $importeTramo, 2);
+            $saldosPorPartida->put($tramo['pedido_id'], round($saldoPartida - $importeTramo, 2));
         }
 
         $excedente = 0.0;
 
         if ($restante > 0.001) {
-            // No había saldo real suficiente: se deja imputado a la última partida
-            // conocida para no perder el registro, y se avisa del excedente.
-            $ultimaPartida = $linea->partidas()->orderByDesc('linea_partida.created_at')->first();
-
-            if ($ultimaPartida) {
-                AlbaranLineaPartida::create([
-                    'albaran_id' => $albaran->id,
-                    'linea_id' => $linea->id,
-                    'pedido_id' => $ultimaPartida->id,
-                    'importe' => $restante,
-                ]);
-            }
-
             $excedente = $restante;
         }
 

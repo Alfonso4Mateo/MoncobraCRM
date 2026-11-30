@@ -33,7 +33,10 @@
             <h1 class="kardex-title">Detalle del Registro</h1>
             <p class="kardex-subtitle">Consulta de líneas, cantidades y trazabilidad del movimiento en el Kardex.</p>
         </div>
-        <div class="d-flex align-items-center" style="gap: 0.65rem;">
+        <div class="d-flex flex-wrap align-items-center" style="gap: 0.65rem;">
+            <button type="button" class="btn-erp-back js-start-erp-tour" data-tour="inventario-acciones-show" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
             <a href="{{ route('inventario.acciones.index', ['tab' => $backTab]) }}" class="btn-erp-back">
                 <i class="fas fa-arrow-left"></i> Volver al listado
             </a>
@@ -147,4 +150,8 @@
         </div>
     </div>
 </section>
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

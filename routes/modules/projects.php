@@ -2,7 +2,6 @@
 
 use App\Http\Controllers\GestionProyectoController;
 use App\Http\Controllers\ProyectoContextController;
-use App\Http\Controllers\ProyectoController;
 use Illuminate\Support\Facades\Route;
 
 // Contexto y herramientas de proyectos.
@@ -17,7 +16,7 @@ Route::get('/herramientas/gestion-proyectos/crear', [GestionProyectoController::
 Route::get('/herramientas/gestion-proyectos/{proyecto}/editar', [GestionProyectoController::class, 'edit'])
     ->middleware('can:manage-projects')
     ->name('herramientas.proyectos.edit');
-Route::get('/herramientas/gestion-proyectos/{proyecto}', [ProyectoController::class, 'show'])
+Route::get('/herramientas/gestion-proyectos/{proyecto}', [GestionProyectoController::class, 'show'])
     ->middleware('can:manage-projects')
     ->name('herramientas.proyectos.show');
 Route::post('/herramientas/gestion-proyectos', [GestionProyectoController::class, 'store'])
@@ -26,6 +25,6 @@ Route::post('/herramientas/gestion-proyectos', [GestionProyectoController::class
 Route::put('/herramientas/gestion-proyectos/{proyecto}', [GestionProyectoController::class, 'update'])
     ->middleware('can:manage-projects')
     ->name('herramientas.proyectos.update');
-Route::post('/herramientas/gestion-proyectos/{proyecto}/assign-user', [ProyectoController::class, 'assignUser'])
+Route::post('/herramientas/gestion-proyectos/{proyecto}/assign-user', [GestionProyectoController::class, 'assignUser'])
     ->middleware('can:manage-projects')
     ->name('herramientas.proyectos.assignUser');

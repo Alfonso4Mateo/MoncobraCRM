@@ -22,7 +22,7 @@
                         <img src="{{ asset('storage/' . Auth::user()->avatar) }}" alt="{{ Auth::user()->name }}" class="avatar-image" id="avatar-preview">
                     @else
                         <div class="avatar-placeholder" id="avatar-preview">
-                            {{ strtoupper(substr(Auth::user()->name, 0, 1)) }}{{ strtoupper(substr(strstr(Auth::user()->name . ' ', ' '), 1, 1)) }}
+                            {{ mb_strtoupper(mb_substr(trim(Auth::user()->name), 0, 1)) }}{{ mb_strtoupper(mb_substr(trim(Auth::user()->apellido ?? ''), 0, 1)) }}
                         </div>
                     @endif
                     <div style="position: absolute; bottom: 0; right: 0; background: #2563EB; color: white; width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; border: 3px solid white; cursor: pointer;">
@@ -33,6 +33,9 @@
                 <input type="file" id="avatar-input" name="avatar" accept="image/*" style="display: none;" onchange="previewAvatar(this)">
 
                 <div class="avatar-actions">
+                    <button type="button" class="btn btn-secondary js-start-erp-tour" data-tour="profile-edit" title="Guía interactiva paso a paso">
+                        <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+                    </button>
                     <a href="{{ route('profile.show') ?? route('dashboard') }}" class="btn btn-secondary">
                         <i class="fas fa-arrow-left"></i> Volver
                     </a>
@@ -141,4 +144,8 @@ function previewAvatar(input) {
 }
 </script>
 
+@endsection
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
 @endsection

@@ -33,7 +33,8 @@
 }
 
 .clases-create-head {
-    text-align: center;
+    text-align: left;
+    width: 100%;
     max-width: 760px;
 }
 

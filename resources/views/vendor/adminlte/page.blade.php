@@ -4,6 +4,7 @@
 @inject('preloaderHelper', 'JeroenNoten\LaravelAdminLte\Helpers\PreloaderHelper')
 
 @section('adminlte_css')
+    @vite(['resources/css/crm-theme.css'])
     @stack('css')
     @yield('css')
 @stop

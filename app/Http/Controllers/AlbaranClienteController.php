@@ -158,10 +158,11 @@ class AlbaranClienteController extends Controller
             $albaran->ui_pedido_albaranes_count = (int) ($pedidoRelacionado?->albaranes_count ?? 0);
             $albaran->estado = $albaran->estado ?: 'pendiente';
             $albaran->ui_pedidos_vinculados = $albaran->pedidosClientes->map(function ($pedido) use ($totalAlbaran) {
-                $imputado = isset($pedido->pivot) ? (float) $pedido->pivot->importe_imputado : 0.0;
-                // ESCUDO LEGACY: Si es antiguo y marca 0, asume el total
+                $imputado = isset($pedido->pivot)
+                    ? (float) ($pedido->pivot->importe_imputado ?? $pedido->pivot->importe ?? 0)
+                    : 0;
                 if ($imputado <= 0.001) {
-                    $imputado = $totalAlbaran;
+                    $imputado = (float) $totalAlbaran;
                 }
                 return [
                     'id' => $pedido->id,
@@ -172,11 +173,11 @@ class AlbaranClienteController extends Controller
 
             $sumaImputada = 0.0;
             if ($albaran->pedidosClientes->isNotEmpty()) {
-                $sumaImputada = (float) $albaran->pedidosClientes->sum('pivot.importe_imputado');
-                // ESCUDO LEGACY
-                if ($sumaImputada <= 0.001) {
-                    $sumaImputada = $totalAlbaran;
-                }
+                $sumaImputada = (float) $albaran->pedidosClientes->sum(function ($pedido) use ($totalAlbaran) {
+                    $imputado = (float) ($pedido->pivot->importe_imputado ?? $pedido->pivot->importe ?? 0);
+
+                    return $imputado <= 0.001 ? $totalAlbaran : $imputado;
+                });
             } elseif (trim((string) $pedidoNumero) !== '') {
                 $sumaImputada = $totalAlbaran;
             }
@@ -255,11 +256,7 @@ class AlbaranClienteController extends Controller
             ->get(['id', 'numero_pedido', 'id_cliente', 'ot', 'bolsa', 'bolsa_id', 'total', 'estado']);
             
         $pedidoBolsa = (bool) ($pedidoContext?->bolsa ?? false);
-        $pedidoModoRestringido = false; 
         $lineasIniciales = []; 
-        $pedidoPendienteFacturar = $pedidoBolsa && $pedidoContext
-            ? $this->calculatePedidoPendienteFacturar($pedidoContext, $proyectoId)
-            : null;
         $pedidoDefaults = [
             'cliente_id' => $pedidoContext?->id_cliente,
             'pedido_cliente' => $pedidoContext?->numero_pedido,
@@ -272,8 +269,6 @@ class AlbaranClienteController extends Controller
             'pedidosClientes',
             'pedidoContext',
             'pedidoBolsa',
-            'pedidoModoRestringido',
-            'pedidoPendienteFacturar',
             'lineasIniciales',
             'pedidoDefaults',
             'numeroAlbaranAuto',
@@ -320,9 +315,6 @@ class AlbaranClienteController extends Controller
             'archivo_pdf' => ['nullable', 'file', 'mimes:pdf', 'max:10240'],
         ]);
 
-        $pedidoContext = $this->resolvePedidoContext($request, $proyectoId);
-        $pedidoBolsa = (bool) ($pedidoContext?->bolsa ?? false);
-
         $lineasRaw = $this->decodeLineasJson($validated['lineas_json'] ?? '[]');
         $this->validateLineasPayload($lineasRaw);
         $lineas = $this->normalizeLineas($validated['lineas_json'] ?? '[]', $lineasRaw);
@@ -333,8 +325,12 @@ class AlbaranClienteController extends Controller
         // --- PROTECCIÓN BACKEND CONTRA DOBLE CLICK (Double Submit) ---
         $dobleEnvio = AlbaranCliente::where('proyecto_id', $proyectoId)
             ->where('cliente_id', $validated['cliente_id'])
+            ->whereDate('fecha', Carbon::parse($validated['fecha'])->toDateString())
             ->where('total', $totalAlbaran)
             ->where('created_at', '>=', Carbon::now()->subSeconds(10))
+            ->when(array_key_exists('titulo', $validated) && $validated['titulo'] !== null,
+                fn ($query) => $query->where('titulo', $validated['titulo']),
+                fn ($query) => $query->whereNull('titulo'))
             ->first();
 
         if ($dobleEnvio) {
@@ -409,7 +405,30 @@ class AlbaranClienteController extends Controller
             } else {
                 $nextValue = $correlativoActual['correlativo'];
             }
+
+            // Evitar colisiones si el contador quedó desfasado
+            if ($numeroManual === '') {
+                while (AlbaranCliente::where('proyecto_id', $proyectoId)->where('numero', $numeroFinal)->exists()) {
+                    $nextValue++;
+                    $numeroFinal = $this->formatCorrelativoNumero($correlativoActual['formato'], $nextValue);
+                }
+            }
             
+            $validated['numero'] = $numeroFinal;
+            $validated['proyecto_id'] = $proyectoId;
+            $validated['documento'] = 'Albarán';
+            $validated['estado'] = $validated['estado'] ?? 'pendiente';
+            $validated['lista_articulos'] = $lineas === [] ? null : $lineas;
+            $validated['total'] = $totalAlbaran;
+            unset($validated['lineas_json']);
+
+            // COMBINAR FECHA SELECCIONADA CON LA HORA EXACTA ACTUAL DE ESPAÑA
+            $validated['fecha'] = \Carbon\Carbon::parse($validated['fecha'])
+                ->setTimeFrom(\Carbon\Carbon::now('Europe/Madrid'))
+                ->toDateTimeString();
+
+            $albaran = AlbaranCliente::create($validated);
+
             $this->setContadorValue($proyectoId, 'albaranes_next_correlativo', $nextValue);
             $this->setCorrelativoFormato($proyectoId, $correlativoActual['formato'], 'albaranes_formato_correlativo');
             
@@ -425,14 +444,17 @@ class AlbaranClienteController extends Controller
             }
             // --- FIN BLOQUEO DURO ---
 
-            $this->syncPedidoEstadoFromAlbaran($albaran, $proyectoId, $lineas);
+            $this->syncPedidoEstadoFromAlbaran($albaran, $proyectoId);
 
-            $pedido = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
-            if ($pedido && ! (bool) ($pedido->bolsa ?? false)) {
-                $this->adjustPedidoLineasFromAlbaran($pedido, $lineas, -1);
+            $esCancelado = in_array($albaran->estado, ['cancelado', 'rechazado'], true);
+            if (!$esCancelado) {
+                $pedido = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
+                if ($pedido && ! (bool) ($pedido->bolsa ?? false)) {
+                    $this->adjustPedidoLineasFromAlbaran($pedido, $lineas, -1);
+                }
+
+                $this->adjustArticulosStock($lineas, $proyectoId, -1);
             }
-
-            $this->adjustArticulosStock($lineas, $proyectoId, -1);
         });
 
         return redirect()->route('albaranes.index')->with('success', 'Albarán procesado correctamente');
@@ -448,6 +470,11 @@ class AlbaranClienteController extends Controller
 
         if ((int) $albaran->proyecto_id !== $proyectoId) {
             abort(404);
+        }
+
+        if ($albaran->estado === 'facturado') {
+            return redirect()->route('albaranes.index')
+                ->with('error', 'Los albaranes facturados no se pueden editar.');
         }
 
         $albaran->load('pedidosClientes');
@@ -488,7 +515,6 @@ class AlbaranClienteController extends Controller
             abort(404);
         }
 
-        $pedidoAnterior = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
         $lineasAnteriores = is_array($albaran->lista_articulos) ? $albaran->lista_articulos : [];
 
         $request->merge([
@@ -508,7 +534,9 @@ class AlbaranClienteController extends Controller
             'fecha' => 'required|date',
             'cliente_id' => [
                 'required',
-                Rule::exists('clientes', 'id')->where(fn ($query) => $query->where('proyecto_id', $proyectoId)),
+                Rule::exists('clientes', 'id')->where(fn ($query) => $query
+                    ->where('proyecto_id', $proyectoId)
+                    ->whereNull('deleted_at')),
             ],
             'ot' => 'nullable|string|max:255',
             'pedidos_cliente' => 'nullable|array',
@@ -574,8 +602,11 @@ class AlbaranClienteController extends Controller
         }
 
         $excedenteFlotante = 0.0;
+        $estadoAntes = $albaran->estado;
+        $eraCancelado = in_array($estadoAntes, ['cancelado', 'rechazado'], true);
+        $seraCancelado = in_array($validated['estado'], ['cancelado', 'rechazado'], true);
 
-        DB::transaction(function () use (&$excedenteFlotante, $albaran, $validated, $lineas, $total, $proyectoId, $lineasAnteriores, $pedidosSeleccionados) {
+        DB::transaction(function () use (&$excedenteFlotante, $albaran, $validated, $lineas, $total, $proyectoId, $lineasAnteriores, $pedidosSeleccionados, $eraCancelado, $seraCancelado) {
             
             $pedidosAnteriores = $albaran->pedidosClientes()->get();
             $pedidoPrimarioAnterior = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
@@ -583,8 +614,10 @@ class AlbaranClienteController extends Controller
                 $pedidosAnteriores->push($pedidoPrimarioAnterior);
             }
 
-            // Restaurar stock
-            $this->adjustArticulosStock($lineasAnteriores, $proyectoId, 1);
+            // Restaurar stock solo si antes estaba consumiendo (no estaba cancelado)
+            if (!$eraCancelado) {
+                $this->adjustArticulosStock($lineasAnteriores, $proyectoId, 1);
+            }
             
             // Limpiamos el rastro anterior perfectamente antes de volver a registrar
             $this->limpiarRastrosBolsa($albaran);
@@ -607,8 +640,10 @@ class AlbaranClienteController extends Controller
                 'total' => round($total, 2),
             ]);
 
-            // Consumir stock
-            $this->adjustArticulosStock($lineas, $proyectoId, -1);
+            // Consumir stock solo si el nuevo estado no está cancelado
+            if (!$seraCancelado) {
+                $this->adjustArticulosStock($lineas, $proyectoId, -1);
+            }
 
             // --- MOTOR UNIFICADO MULTI-BOLSA ---
             $excedenteFlotante = $this->registrarConsumosBolsa($albaran, $lineas, $proyectoId, $pedidosSeleccionados);
@@ -623,18 +658,20 @@ class AlbaranClienteController extends Controller
 
             $pedidoActual = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
 
-            foreach ($pedidosAnteriores as $pAnt) {
-                if (! (bool) ($pAnt->bolsa ?? false)) {
-                    $this->adjustPedidoLineasFromAlbaran($pAnt, $lineasAnteriores, 1);
+            if (!$eraCancelado) {
+                foreach ($pedidosAnteriores as $pAnt) {
+                    if (! (bool) ($pAnt->bolsa ?? false)) {
+                        $this->adjustPedidoLineasFromAlbaran($pAnt, $lineasAnteriores, 1);
+                    }
                 }
             }
 
-            if ($pedidoActual && ! (bool) ($pedidoActual->bolsa ?? false)) {
+            if (!$seraCancelado && $pedidoActual && ! (bool) ($pedidoActual->bolsa ?? false)) {
                 $this->adjustPedidoLineasFromAlbaran($pedidoActual, $lineas, -1);
             }
 
             $pedidosARecalcular = $pedidosAnteriores->push($pedidoActual)->filter()->unique('id')->all();
-            $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular, $albaran);
+            $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular);
         });
 
         try {
@@ -661,15 +698,10 @@ class AlbaranClienteController extends Controller
             report($e);
         }
 
-        $returnTo = trim((string) ($validated['return_to'] ?? ''));
+        $returnTo = $this->safeReturnUrl($validated['return_to'] ?? null);
 
-        if ($returnTo !== '') {
-            $hostRetorno = parse_url($returnTo, PHP_URL_HOST);
-            $hostApp = parse_url(config('app.url'), PHP_URL_HOST);
-            
-            if ($hostRetorno === $hostApp) {
-                return redirect($returnTo)->with('success', 'Albarán actualizado correctamente.');
-            }
+        if ($returnTo !== null) {
+            return redirect($returnTo)->with('success', 'Albarán actualizado correctamente.');
         }
 
         return redirect()->route('albaranes.index')->with('success', 'Albarán actualizado correctamente.');
@@ -768,11 +800,14 @@ class AlbaranClienteController extends Controller
                 }
 
                 if ($pedidoAfectado->albaran_id === $albaran->id) {
-                    $remaining = $pedidoAfectado->albaranesPivot()->first();
+                    $remaining = $pedidoAfectado->albaranesEfectivos()
+                        ->reject(fn ($a) => (int) $a->id === (int) $albaran->id)
+                        ->sortByDesc('fecha')
+                        ->first();
                     $pedidoAfectado->forceFill(['albaran_id' => $remaining ? $remaining->id : null])->save();
                 }
 
-                $this->recalculatePedidosEstadoFromAlbaran($proyectoId, [$pedidoAfectado], $albaran);
+                $this->recalculatePedidosEstadoFromAlbaran($proyectoId, [$pedidoAfectado]);
 
                 if (function_exists('activity')) {
                     activity()
@@ -809,12 +844,15 @@ class AlbaranClienteController extends Controller
                 }
 
                 if ($pedidoPrimario && $pedidoPrimario->albaran_id === $albaran->id) {
-                    $remaining = $pedidoPrimario->albaranesPivot()->first();
+                    $remaining = $pedidoPrimario->albaranesEfectivos()
+                        ->reject(fn ($a) => (int) $a->id === (int) $albaran->id)
+                        ->sortByDesc('fecha')
+                        ->first();
                     $pedidoPrimario->forceFill(['albaran_id' => $remaining ? $remaining->id : null])->save();
                 }
 
                 $pedidosARecalcular = $pedidosAfectados->push($pedidoPrimario)->filter()->unique('id')->all();
-                $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular, $albaran);
+                $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular);
 
                 if (function_exists('activity')) {
                     foreach ($pedidosARecalcular as $pedRec) {
@@ -857,21 +895,21 @@ class AlbaranClienteController extends Controller
         $pedidoPrimario = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
         $lineasAlbaran = is_array($albaran->lista_articulos) ? $albaran->lista_articulos : [];
         $numeroBorrado = (string) $albaran->numero;
+        $isCancelledOrRejected = in_array($albaran->estado, ['cancelado', 'rechazado'], true);
 
-        DB::transaction(function () use ($albaran, $proyectoId, $lineasAlbaran, $pedidoPrimario) {
+        DB::transaction(function () use ($albaran, $proyectoId, $lineasAlbaran, $pedidoPrimario, $isCancelledOrRejected) {
             if ($pedidoPrimario) {
-                if (! (bool) ($pedidoPrimario->bolsa ?? false)) {
+                if (! (bool) ($pedidoPrimario->bolsa ?? false) && !$isCancelledOrRejected) {
                     $this->adjustPedidoLineasFromAlbaran($pedidoPrimario, $lineasAlbaran, 1);
                 }
 
-                $remainingAlbaranes = $pedidoPrimario->albaranes()
-                    ->where('albaranes_clientes.id', '!=', $albaran->id)
-                    ->orderByDesc('fecha')
-                    ->orderByDesc('id')
-                    ->get();
+                $remainingAlbaran = $pedidoPrimario->albaranesEfectivos()
+                    ->reject(fn ($a) => (int) $a->id === (int) $albaran->id)
+                    ->sortByDesc('fecha')
+                    ->first();
 
                 $pedidoPrimario->forceFill([
-                    'albaran_id' => $remainingAlbaranes->first()?->id,
+                    'albaran_id' => $remainingAlbaran?->id,
                 ])->save();
             }
             
@@ -879,12 +917,14 @@ class AlbaranClienteController extends Controller
             $this->limpiarRastrosBolsa($albaran);
 
             $albaran->pedidosClientes()->detach();
-            $this->adjustArticulosStock($lineasAlbaran, $proyectoId, 1);
+            if (!$isCancelledOrRejected) {
+                $this->adjustArticulosStock($lineasAlbaran, $proyectoId, 1);
+            }
             $albaran->delete();
         });
 
         $pedidosARecalcular = $pedidosAfectados->push($pedidoPrimario)->filter()->unique('id')->all();
-        $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular, $albaran);
+        $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular);
 
         $formato = $this->getCorrelativoFormato($proyectoId, 'albaranes_formato_correlativo', function () {
             return 'A0000-' . now()->format('y');
@@ -969,26 +1009,7 @@ class AlbaranClienteController extends Controller
         $withPresupuesto = (bool) request()->boolean('with_presupuesto', false);
         [$pdfPath, $pdfContent, $fileName] = $this->buildOrResolvePdf($albaran, $withPresupuesto);
 
-        if ($pdfPath && $pdfContent === null) {
-            $disk = Storage::disk('public');
-            $path = $disk->path($pdfPath);
-
-            return response()->file($path, [
-                'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'inline; filename="' . basename($pdfPath) . '"',
-            ]);
-        }
-
-        if ($pdfContent === null) abort(404);
-
-        if ($pdfPath) {
-            Storage::disk('public')->put($pdfPath, $pdfContent);
-        }
-
-        return response($pdfContent, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
-        ]);
+        return $this->renderPdfResponse($pdfPath, $pdfContent, $fileName, false);
     }
 
     public function downloadPdf(AlbaranCliente $albaran)
@@ -1001,23 +1022,66 @@ class AlbaranClienteController extends Controller
         $withPresupuesto = (bool) request()->boolean('with_presupuesto', false);
         [$pdfPath, $pdfContent, $fileName] = $this->buildOrResolvePdf($albaran, $withPresupuesto);
 
-        if ($pdfPath && $pdfContent === null) {
-            $disk = Storage::disk('public');
-            return response()->file($disk->path($pdfPath), [
+        return $this->renderPdfResponse($pdfPath, $pdfContent, $fileName, true);
+    }
+
+    private function renderPdfResponse(?string $pdfPath, ?string $pdfContent, string $fileName, bool $download)
+    {
+        $disk = Storage::disk('public');
+
+        if ($pdfContent === null && $pdfPath && $disk->exists($pdfPath) && $disk->size($pdfPath) > 0) {
+            $pdfContent = $disk->get($pdfPath);
+            $fileName = basename($pdfPath);
+        }
+
+        if ($pdfContent === null) {
+            abort(404);
+        }
+
+        if ($pdfPath && !$disk->exists($pdfPath)) {
+            $disk->put($pdfPath, $pdfContent);
+        }
+
+        if ($download) {
+            return response($pdfContent, 200, [
                 'Content-Type' => 'application/pdf',
-                'Content-Disposition' => 'attachment; filename="' . basename($pdfPath) . '"',
+                'Content-Length' => strlen($pdfContent),
+                'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+                'Accept-Ranges' => 'none',
+                'Cache-Control' => 'private, max-age=0, must-revalidate',
             ]);
         }
 
-        if ($pdfContent === null) abort(404);
+        $payloadJson = json_encode([
+            'mime' => 'application/pdf',
+            'filename' => $fileName,
+            'base64' => base64_encode($pdfContent),
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 
-        if ($pdfPath) {
-            Storage::disk('public')->put($pdfPath, $pdfContent);
-        }
+        $html = '<!doctype html>
+<html lang="es">
+<head><meta charset="utf-8"><title>' . e($fileName) . '</title>
+<style>html,body{height:100%;margin:0;background:#202124}embed{display:block;width:100%;height:100%;border:0}</style>
+</head>
+<body><div id="visor" style="height:100%"></div>
+<script>
+(function () {
+    const data = ' . $payloadJson . ';
+    const binary = atob(data.base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) { bytes[i] = binary.charCodeAt(i); }
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: data.mime }));
+    const visor = document.getElementById("visor");
+    visor.innerHTML = "<embed type=\"application/pdf\">";
+    visor.firstElementChild.src = blobUrl;
+    window.addEventListener("unload", function () { URL.revokeObjectURL(blobUrl); });
+}());
+</script>
+</body></html>';
 
-        return response($pdfContent, 200, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'attachment; filename="' . $fileName . '"',
+        return response($html, 200, [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Cache-Control' => 'private, max-age=0, must-revalidate',
         ]);
     }
 
@@ -1052,7 +1116,7 @@ class AlbaranClienteController extends Controller
         $proyectoId = $this->resolveProyectoForCorrelativo($request);
 
         $validated = $request->validate([
-            'formato' => ['required', 'string', 'max:100', 'regex:/0000/'],
+            'formato' => ['required', 'string', 'max:100'],
             'next' => ['required', 'integer', 'min:1'],
         ]);
 
@@ -1108,7 +1172,7 @@ class AlbaranClienteController extends Controller
             $formato = substr($storedKey, strlen($claveBase) + 1);
         }
 
-        if ($formato === '' || !preg_match('/^.+-0000$/', $formato)) {
+        if ($formato === '') {
             $formato = (string) $fallback();
             $this->setCorrelativoFormato($proyectoId, $formato, $claveBase);
         }
@@ -1162,9 +1226,10 @@ class AlbaranClienteController extends Controller
 
     private function correlativoStatsForPrefix(int $proyectoId, string $formato): array
     {
-        $parts = explode('0000', $formato);
-        $regex = '/^' . preg_quote($parts[0], '/') . '(\d{4})' . preg_quote($parts[1] ?? '', '/') . '$/';
-        $likePattern = str_replace('0000', '%', $formato); 
+        $regex = $this->correlativoPattern($formato);
+        $likePattern = str_contains($formato, '0000')
+            ? str_replace('0000', '%', $formato)
+            : $formato . '%';
 
         $max = 0;
         $count = 0;
@@ -1193,16 +1258,28 @@ class AlbaranClienteController extends Controller
     private function formatCorrelativoNumero(string $formato, int $correlativo): string
     {
         $padded = str_pad((string) max(0, $correlativo), 4, '0', STR_PAD_LEFT);
-        return str_replace('0000', $padded, $formato);
+        return str_contains($formato, '0000')
+            ? str_replace('0000', $padded, $formato)
+            : $formato . $padded;
     }
 
     private function extractCorrelativoFromNumero(string $formato, string $numero): ?int
     {
-        $parts = explode('0000', $formato); 
-        $pattern = '/^' . preg_quote($parts[0], '/') . '(\d{4})' . preg_quote($parts[1] ?? '', '/') . '$/';
+        $pattern = $this->correlativoPattern($formato);
 
         if (preg_match($pattern, $numero, $match) !== 1) return null;
         return (int) $match[1];
+    }
+
+    private function correlativoPattern(string $formato): string
+    {
+        if (str_contains($formato, '0000')) {
+            [$prefijo, $sufijo] = explode('0000', $formato, 2);
+
+            return '/^' . preg_quote($prefijo, '/') . '(\d{4,})' . preg_quote($sufijo, '/') . '$/';
+        }
+
+        return '/^' . preg_quote($formato, '/') . '(\d+)' . '$/';
     }
 
     private function normalizeLineas(?string $lineasJson, ?array $decodedLineas = null): array
@@ -1214,6 +1291,11 @@ class AlbaranClienteController extends Controller
 
         return array_map(function (array $l) {
             $medida = $l['medida'] ?? 'und';
+            $esImporte = ($l['modo_consumo'] ?? 'cantidad') === 'importe';
+            if ($esImporte) {
+                $l['cantidad'] = 1.0;
+                $l['precio_con_margen'] = (float) ($l['total'] ?? 0);
+            }
             return array_merge($l, ['medida' => $medida, 'unidad' => $medida, 'precio' => $l['precio_unitario']]);
         }, $lineas);
     }
@@ -1241,6 +1323,7 @@ class AlbaranClienteController extends Controller
             'lineas.*.precio_unitario' => ['nullable', 'numeric', 'min:0', 'max:' . self::MAX_PRECIO],
             'lineas.*.precio' => ['nullable', 'numeric', 'min:0', 'max:' . self::MAX_PRECIO],
             'lineas.*.margen' => ['nullable', 'numeric', 'min:0', 'max:' . self::MAX_MARGEN],
+            'lineas.*.modo_consumo' => ['nullable', 'string', 'in:cantidad,importe'],
         ])->validate();
     }
 
@@ -1350,7 +1433,10 @@ class AlbaranClienteController extends Controller
         foreach ($pedidosAnteriores as $pedidoAnterior) {
             $pedidoAnterior->clearAlbaranesCache();
             if ($pedidoAnterior->albaran_id === $albaran->id) {
-                $remaining = $pedidoAnterior->albaranesPivot()->first(); 
+                $remaining = $pedidoAnterior->albaranesEfectivos()
+                    ->reject(fn ($a) => (int) $a->id === (int) $albaran->id)
+                    ->sortByDesc('fecha')
+                    ->first(); 
                 $pedidoAnterior->forceFill(['albaran_id' => $remaining ? $remaining->id : null])->save();
             }
         }
@@ -1363,8 +1449,13 @@ class AlbaranClienteController extends Controller
         $totalSinBolsaEspecifica = 0.0;
 
         if (!empty($lineas)) {
+            $uids = collect($lineas)->map(fn ($linea) => trim((string) ($linea['uid'] ?? '')))->filter()->unique()->values();
+            $lineasBolsaUids = $uids->isNotEmpty() ? LineaBolsa::whereIn('uid', $uids)->pluck('uid')->all() : [];
+            $lineasBolsaUidsFlip = array_flip($lineasBolsaUids);
+
             foreach ($lineas as $linea) {
-                if (!empty($linea['linea_id'])) {
+                $uid = trim((string) ($linea['uid'] ?? ''));
+                if (!empty($linea['linea_id']) || ($uid !== '' && isset($lineasBolsaUidsFlip[$uid]))) {
                     continue;
                 }
                 $num = trim((string) ($linea['numero_pedido'] ?? ''));
@@ -1523,10 +1614,8 @@ class AlbaranClienteController extends Controller
             }
 
             $repartoManual = is_array($linea['repartos'] ?? null) ? $linea['repartos'] : [];
-            if ($repartoManual === [] && !empty($linea['pedido_id'])) {
-                $repartoManual = [['pedido_id' => (int) $linea['pedido_id'], 'importe' => $importeConsumido]];
-            }
-            $excedenteTotal += $service->registrarConsumo($albaran, $lineaBolsa, $importeConsumido, $repartoManual);
+            $cantidadConsumida = isset($linea['cantidad']) && is_numeric($linea['cantidad']) ? (float) $linea['cantidad'] : null;
+            $excedenteTotal += $service->registrarConsumo($albaran, $lineaBolsa, $importeConsumido, $repartoManual, $cantidadConsumida);
         }
 
         return round($excedenteTotal, 2);
@@ -1629,7 +1718,6 @@ class AlbaranClienteController extends Controller
         }
 
         $uids = collect($lineas)
-            ->filter(fn ($l) => !empty($l['linea_id']))
             ->map(fn ($l) => trim((string) ($l['uid'] ?? '')))
             ->filter()
             ->unique()
@@ -1654,7 +1742,8 @@ class AlbaranClienteController extends Controller
                 }
 
                 $uid = trim((string) ($linea['uid'] ?? ''));
-                $lineaBolsa = $lineasBolsa->get($uid);
+                $lineaBolsa = $lineasBolsa->get($uid)
+                    ?? (!empty($linea['linea_id']) ? LineaBolsa::find($linea['linea_id']) : null);
                 $repartos = is_array($linea['repartos'] ?? null) ? $linea['repartos'] : [];
                 if ($repartos !== []) {
                     foreach ($repartos as $reparto) {
@@ -1753,29 +1842,6 @@ class AlbaranClienteController extends Controller
         return PedidoCliente::query()->with('cliente')->where('proyecto_id', $proyectoId)->where('numero_pedido', $numeroPedido)->first();
     }
 
-    private function buildLineasInicialesFromPedido(PedidoCliente $pedidoCliente, int $proyectoId): array
-    {
-        $lineas = is_array($pedidoCliente->lista_articulos) ? $pedidoCliente->lista_articulos : [];
-        $lineasPedido = collect($this->normalizePedidoLineas($lineas));
-
-        if ($lineasPedido->isEmpty()) return [];
-
-        return $lineasPedido->map(function (array $linea) {
-            $cantidad = round((float) ($linea['cantidad'] ?? 0), 2);
-            $linea['cantidad'] = $cantidad;
-            $linea['cantidad_max'] = max($cantidad, (float) ($linea['cantidad_max'] ?? $cantidad));
-            $precioUnitario = (float) ($linea['precio_unitario'] ?? 0);
-            $margen = (float) ($linea['margen'] ?? 0);
-            $linea['total'] = (new DocumentLineNormalizer())->calculateLineTotal(
-                $cantidad,
-                $precioUnitario,
-                $margen
-            );
-
-            return $linea;
-        })->values()->all();
-    }
-
     private function calculatePedidoPendienteFacturar(PedidoCliente $pedido, int $proyectoId, ?int $excludeAlbaranId = null): float
     {
         $pedido = PedidoCliente::where('proyecto_id', $proyectoId)->find($pedido->id) ?? $pedido;
@@ -1791,13 +1857,13 @@ class AlbaranClienteController extends Controller
         return $proyectoId;
     }
 
-    private function syncPedidoEstadoFromAlbaran(AlbaranCliente $albaran, int $proyectoId, array $lineasDelAlbaran = []): void
+    private function syncPedidoEstadoFromAlbaran(AlbaranCliente $albaran, int $proyectoId): void
     {
         $pedidos = $albaran->pedidosClientes()->get();
         $pedidoPrimario = $this->resolvePedidoFromAlbaran($albaran, $proyectoId);
         $pedidosARecalcular = $pedidos->push($pedidoPrimario)->filter()->unique('id')->all();
         
-        $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular, $albaran);
+        $this->recalculatePedidosEstadoFromAlbaran($proyectoId, $pedidosARecalcular);
     }
 
     private function recalculatePedidoEstado(PedidoCliente $pedido, int $proyectoId): void
@@ -1818,7 +1884,9 @@ class AlbaranClienteController extends Controller
         $facturadoFirme = (float) $albaranesActivos
             ->where('estado', 'facturado')
             ->sum(function ($alb) use ($pedido) {
-                return (float) ($alb->pivot->importe_imputado ?? $alb->pivot->importe ?? $alb->total ?? 0);
+                $imputado = (float) ($alb->pivot->importe_imputado ?? $alb->pivot->importe ?? 0);
+
+                return $imputado <= 0.001 ? (float) $alb->total : $imputado;
             });
 
         if ($albaranesActivos->isEmpty() || $consumidoTotal <= 0.001) {
@@ -1851,7 +1919,7 @@ class AlbaranClienteController extends Controller
         $pedido->forceFill(['estado' => $estado])->save();
     }
 
-    private function recalculatePedidosEstadoFromAlbaran(int $proyectoId, array $pedidos, AlbaranCliente $albaran): void
+    private function recalculatePedidosEstadoFromAlbaran(int $proyectoId, array $pedidos): void
     {
         foreach (collect($pedidos)->filter() as $pedido) {
             if ($pedido instanceof PedidoCliente) {
@@ -1878,20 +1946,72 @@ class AlbaranClienteController extends Controller
             if (!is_array($lineaAlbaran)) continue;
 
             $cantidad = round(max(0, (float) ($lineaAlbaran['cantidad'] ?? 0)), 2);
-            if ($cantidad <= 0) continue;
+            $totalAlbaran = round(max(0, (float) ($lineaAlbaran['total'] ?? 0)), 2);
+            $esImporteAlbaran = (($lineaAlbaran['modo_consumo'] ?? 'cantidad') === 'importe');
+
+            if (!$esImporteAlbaran && $cantidad <= 0) continue;
+            if ($esImporteAlbaran && $totalAlbaran <= 0) continue;
 
             $signature = $this->normalizePedidoLineaSignature($lineaAlbaran);
-            
+
             if ($signature === '' || !isset($indexMap[$signature])) {
                 if ($direction > 0) {
+                    if ($esImporteAlbaran) {
+                        $lineaAlbaran['modo_consumo'] = 'importe';
+                        $lineaAlbaran['cantidad'] = 1;
+                        $lineaAlbaran['total'] = $totalAlbaran;
+                        $lineaAlbaran['precio_con_margen'] = $totalAlbaran;
+                        $margen = round(max(0, (float) ($lineaAlbaran['margen'] ?? 0)), 2);
+                        $lineaAlbaran['precio_unitario'] = $margen > 0
+                            ? round($totalAlbaran / (1 + $margen / 100), 2)
+                            : $totalAlbaran;
+                    }
                     $restored = $this->normalizePedidoLineas([$lineaAlbaran]);
-                    if (!empty($restored[0])) $pedidoLineas[] = $restored[0];
+                    if (!empty($restored[0])) {
+                        $pedidoLineas[] = $restored[0];
+                        $newIdx = array_key_last($pedidoLineas);
+                        if ($signature !== '') {
+                            $indexMap[$signature] = [$newIdx];
+                        }
+                    }
                 }
                 continue;
             }
 
+            $idx = $indexMap[$signature][0];
+            $lineaPedido = $pedidoLineas[$idx];
+            $esImporte = (($lineaPedido['modo_consumo'] ?? 'cantidad') === 'importe') || $esImporteAlbaran;
+
+            if ($esImporte) {
+                $totalActual = round((float) ($lineaPedido['total'] ?? 0), 2);
+                $margen = round((float) ($lineaPedido['margen'] ?? 0), 2);
+
+                if ($direction < 0) {
+                    // Consumir: resta totalAlbaran
+                    $nuevoTotal = round($totalActual - $totalAlbaran, 2);
+                } else {
+                    // Revertir: suma totalAlbaran
+                    $nuevoTotal = round($totalActual + $totalAlbaran, 2);
+                }
+
+                $pedidoLineas[$idx]['modo_consumo'] = 'importe';
+                $pedidoLineas[$idx]['cantidad'] = 1;
+
+                if ($nuevoTotal <= 0.001) {
+                    $pedidoLineas[$idx]['total'] = 0;
+                    $pedidoLineas[$idx]['cantidad'] = 0;
+                } else {
+                    $pedidoLineas[$idx]['total'] = $nuevoTotal;
+                    $pedidoLineas[$idx]['precio_con_margen'] = $nuevoTotal;
+                    $pedidoLineas[$idx]['precio_unitario'] = $margen > 0
+                        ? round($nuevoTotal / (1 + $margen / 100), 2)
+                        : $nuevoTotal;
+                }
+                continue;
+            }
+
+            // Modo cantidad normal
             if ($direction > 0) {
-                $idx = $indexMap[$signature][0];
                 $pedidoLineas[$idx]['cantidad'] = round((float) ($pedidoLineas[$idx]['cantidad'] ?? 0) + $cantidad, 2);
                 $pedidoLineas[$idx]['total'] = (new DocumentLineNormalizer())->calculateLineTotal(
                     (float) ($pedidoLineas[$idx]['cantidad'] ?? 0),
@@ -1901,16 +2021,16 @@ class AlbaranClienteController extends Controller
                 continue;
             }
 
-            foreach ($indexMap[$signature] as $idx) {
-                $orig = round((float) ($pedidoLineas[$idx]['cantidad'] ?? 0), 2);
+            foreach ($indexMap[$signature] as $pos) {
+                $orig = round((float) ($pedidoLineas[$pos]['cantidad'] ?? 0), 2);
                 if ($orig <= 0) continue;
 
                 $toSubtract = min($orig, $cantidad);
-                $pedidoLineas[$idx]['cantidad'] = round(max(0, $orig - $toSubtract), 2);
-                $pedidoLineas[$idx]['total'] = (new DocumentLineNormalizer())->calculateLineTotal(
-                    (float) ($pedidoLineas[$idx]['cantidad'] ?? 0),
-                    (float) ($pedidoLineas[$idx]['precio_unitario'] ?? ($pedidoLineas[$idx]['precio'] ?? 0)),
-                    (float) ($pedidoLineas[$idx]['margen'] ?? 0)
+                $pedidoLineas[$pos]['cantidad'] = round(max(0, $orig - $toSubtract), 2);
+                $pedidoLineas[$pos]['total'] = (new DocumentLineNormalizer())->calculateLineTotal(
+                    (float) ($pedidoLineas[$pos]['cantidad'] ?? 0),
+                    (float) ($pedidoLineas[$pos]['precio_unitario'] ?? ($pedidoLineas[$pos]['precio'] ?? 0)),
+                    (float) ($pedidoLineas[$pos]['margen'] ?? 0)
                 );
                 $cantidad = round(max(0, $cantidad - $toSubtract), 2);
 
@@ -1918,14 +2038,28 @@ class AlbaranClienteController extends Controller
             }
         }
 
-        $pedidoLineas = array_values(array_filter($pedidoLineas, fn ($l) => round((float) ($l['cantidad'] ?? 0), 2) > 0));
+        $pedidoLineas = array_values(array_filter($pedidoLineas, function ($l) {
+            $esImp = ($l['modo_consumo'] ?? 'cantidad') === 'importe';
+            return $esImp ? (round((float) ($l['total'] ?? 0), 2) > 0.001) : (round((float) ($l['cantidad'] ?? 0), 2) > 0);
+        }));
+
         $pedido->forceFill(['lista_articulos' => $this->normalizePedidoLineas($pedidoLineas)])->save();
     }
 
     private function normalizePedidoLineas(array $lineas): array
     {
         $normalizer = new DocumentLineNormalizer();
-        return $normalizer->normalize($normalizer->filter($lineas));
+        $normalized = $normalizer->normalize($normalizer->filter($lineas));
+
+        return array_map(function (array $linea) {
+            $modoConsumo = ($linea['modo_consumo'] ?? 'cantidad') === 'importe' ? 'importe' : 'cantidad';
+            $linea['modo_consumo'] = $modoConsumo;
+            if ($modoConsumo === 'importe') {
+                $linea['cantidad'] = 1;
+            }
+
+            return $linea;
+        }, $normalized);
     }
 
     private function normalizePedidoLineaSignature(array $linea): string
@@ -1934,25 +2068,6 @@ class AlbaranClienteController extends Controller
         $medida = mb_strtolower(trim((string) ($linea['medida'] ?? ($linea['unidad'] ?? ''))));
 
         return $descripcion . '|' . $medida;
-    }
-
-    private function albaranAportaPedido(AlbaranCliente $albaran, $lineasPedido): bool
-    {
-        $lineasAlbaran = collect(is_array($albaran->lista_articulos) ? $albaran->lista_articulos : [])
-            ->filter(fn ($linea) => is_array($linea) && !empty(trim((string) ($linea['descripcion'] ?? ''))))
-            ->map(fn (array $linea) => $this->normalizePedidoLineaSignature($linea))
-            ->filter()
-            ->values();
-
-        if ($lineasPedido instanceof \Illuminate\Support\Collection) {
-            $lineasPedido = $lineasPedido->values();
-        } else {
-            $lineasPedido = collect($lineasPedido)->values();
-        }
-
-        if ($lineasPedido->isEmpty() || $lineasAlbaran->isEmpty()) return false;
-
-        return $lineasAlbaran->intersect($lineasPedido)->isNotEmpty();
     }
 
     private function resolvePedidoFromAlbaran(AlbaranCliente $albaran, int $proyectoId): ?PedidoCliente

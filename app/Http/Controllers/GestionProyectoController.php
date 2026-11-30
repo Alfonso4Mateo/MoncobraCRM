@@ -41,7 +41,27 @@ class GestionProyectoController extends Controller
             'usuarios' => fn ($query) => $query->orderBy('name'),
         ])->loadCount('usuarios');
 
-        return view('proyecto.show', compact('proyecto'));
+        $availableUsers = User::whereDoesntHave('proyectos', function ($query) use ($proyecto) {
+            $query->where('proyectos.id', $proyecto->id);
+        })->where('activo', true)->orderBy('name')->get();
+
+        return view('proyecto.show', compact('proyecto', 'availableUsers'));
+    }
+
+    /**
+     * Asigna un usuario existente al proyecto.
+     */
+    public function assignUser(Request $request, Proyecto $proyecto): RedirectResponse
+    {
+        $request->validate([
+            'user_id' => ['required', 'exists:users,id'],
+        ]);
+
+        $proyecto->usuarios()->syncWithoutDetaching([$request->user_id]);
+
+        return redirect()
+            ->route('herramientas.proyectos.show', $proyecto)
+            ->with('success', 'Usuario asignado al proyecto correctamente.');
     }
 
     /**

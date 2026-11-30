@@ -17,6 +17,8 @@ Route::get('documentos/cargar', [DocumentosController::class, 'create'])->name('
 Route::post('documentos', [DocumentosController::class, 'store'])->name('documentos.store');
 Route::get('documentos/{documento}/descargar', [DocumentosController::class, 'download'])->name('documentos.download');
 Route::get('documentos/{documento}/preview', [DocumentosController::class, 'preview'])->name('documentos.preview');
+Route::get('documentos/prl/{historial}/descargar', [DocumentosController::class, 'downloadPrl'])->name('documentos.prl.download');
+Route::get('documentos/prl/{historial}/preview', [DocumentosController::class, 'previewPrl'])->name('documentos.prl.preview');
 Route::delete('documentos/{documento}', [DocumentosController::class, 'destroy'])->name('documentos.destroy');
 
 // Módulo de Ayuda

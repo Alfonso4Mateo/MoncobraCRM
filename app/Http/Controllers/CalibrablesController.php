@@ -48,7 +48,7 @@ class CalibrablesController extends Controller
 
     public function index(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         $query = AparatoCalibrable::with('ubicacion')
             ->where('proyecto_id', $proyectoActivoId);
@@ -80,10 +80,11 @@ class CalibrablesController extends Controller
         }
 
         if ($request->filled('alerta')) {
+            $hoy = now()->toDateString();
             if ($request->alerta === 'caducado') {
-                $query->whereDate('proxima_calibracion', '<', now());
+                $query->whereDate('proxima_calibracion', '<', $hoy);
             } elseif ($request->alerta === 'proximo') {
-                $query->whereBetween('proxima_calibracion', [now(), now()->addDays(30)]);
+                $query->whereBetween('proxima_calibracion', [$hoy, now()->addDays(30)->toDateString()]);
             }
         }
 
@@ -120,7 +121,7 @@ class CalibrablesController extends Controller
         $stats = [
             'total' => (clone $statsQuery)->count(),
             'operativos' => (clone $statsQuery)->whereIn('estado', ['operativo', 'asignado'])->count(),
-            'proximos' => (clone $statsQuery)->whereBetween('proxima_calibracion', [now()->toDateString(), now()->addDays(15)->toDateString()])->count(),
+            'proximos' => (clone $statsQuery)->whereBetween('proxima_calibracion', [now()->toDateString(), now()->addDays(30)->toDateString()])->count(),
             'vencidos' => (clone $statsQuery)->whereIn('estado', ['vencido', 'aislado'])->count(),
             'externos' => (clone $statsQuery)->where('laboratorio_externo', true)->count(),
             'mantenimiento' => (clone $statsQuery)->where('estado', 'calibracion')->count(),
@@ -140,7 +141,7 @@ class CalibrablesController extends Controller
 
     public function create(Request $request)
     {
-        $proyectoActivoId = $this->resolveProyectoForCorrelativo($request);
+        $proyectoActivoId = $this->resolveActiveProyectoId($request);
 
         return view('herramientas.calibrables.form', [
             'ubicaciones' => Ubicacion::orderBy('nombre')->get(),
@@ -229,6 +230,14 @@ class CalibrablesController extends Controller
         $this->assertPersonalInProyecto($data['personal_id'] ?? null, (int) $aparatoCalibrable->proyecto_id);
         $data = $this->resolvePersonalAssignment($data);
 
+        if (($data['estado'] ?? '') === 'operativo') {
+            $data['dias_estimados_baja'] = null;
+            $data['fecha_baja'] = null;
+            if (empty($data['personal_id'])) {
+                $data['responsable'] = null;
+            }
+        }
+
         if ($request->hasFile('imagen')) {
             if ($aparatoCalibrable->imagen) {
                 Storage::disk('public')->delete($aparatoCalibrable->imagen);
@@ -250,6 +259,10 @@ class CalibrablesController extends Controller
     public function destroy(AparatoCalibrable $aparatoCalibrable)
     {
         $this->authorizeActivoProyecto($aparatoCalibrable);
+
+        if ($aparatoCalibrable->estado === 'asignado') {
+            return back()->with('error', 'No se puede eliminar un aparato calibrable asignado. Pásalo primero a Operativo/Disponible.');
+        }
 
         $aparatoCalibrable->delete();
         return redirect()->route('calibrables.index')->with('success', 'Aparato calibrable eliminado correctamente.');

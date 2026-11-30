@@ -7,8 +7,11 @@
         <div class="col-sm-6">
             <h1 class="m-0">Gestión de Permisos: {{ $user->name }}</h1>
         </div>
-        <div class="col-sm-6">
-            <ol class="breadcrumb float-sm-right">
+        <div class="col-sm-6 d-flex flex-wrap justify-content-sm-end align-items-center" style="gap:8px;">
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="usuarios-permissions" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+            <ol class="breadcrumb float-sm-right mb-0">
                 <li class="breadcrumb-item"><a href="{{ route('users.index') }}">Panel de Usuarios</a></li>
                 <li class="breadcrumb-item active">Permisos</li>
             </ol>
@@ -48,20 +51,6 @@
                 </div>
 
                 <div class="row mt-4">
-
-                    {{-- Acceso global al módulo de activos --}}
-                    <div class="col-md-6 mb-4">
-                        <div class="p-3 bg-light rounded border h-100">
-                            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
-                                <h5 class="font-weight-bold m-0" style="color: #0f766e;"><i class="fas fa-boxes"></i> Activos</h5>
-                                <div class="custom-control custom-switch">
-                                    <input type="checkbox" name="permissions[]" value="activos.manage" class="custom-control-input" id="activos_manage" @checked($user->checkPermissionTo('activos.manage'))>
-                                    <label class="custom-control-label font-weight-bold" style="cursor:pointer;" for="activos_manage">Habilitar Módulo</label>
-                                </div>
-                            </div>
-                            <p class="text-muted text-sm mb-0" style="font-size: 0.85rem;">Permite acceder a equipos informáticos, herramientas de planta, aparatos calibrables, alertas y sus operaciones auxiliares.</p>
-                        </div>
-                    </div>
 
                     {{-- 1. Submódulo: Gestión de Clientes --}}
                     <div class="col-md-6 mb-4">
@@ -575,6 +564,29 @@
                         </div>
                     </div>
 
+                    {{-- Gráficas del Dashboard --}}
+                    <div class="col-md-6 mb-4">
+                        <div class="p-3 bg-light rounded border h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-3 border-bottom pb-2">
+                                <h5 class="font-weight-bold text-primary m-0"><i class="fas fa-chart-pie"></i> Gráficas del Dashboard</h5>
+                                <div class="custom-control custom-switch">
+                                    <input type="checkbox" name="permissions[]" value="graficas.view" class="custom-control-input master-switch" id="master_graficas" data-module="graficas" @checked($user->checkPermissionTo('graficas.view'))>
+                                    <label class="custom-control-label font-weight-bold" style="cursor:pointer;" for="master_graficas">Habilitar Módulo</label>
+                                </div>
+                            </div>
+
+                            <div class="sub-permissions" id="sub_graficas">
+                                <p class="text-muted text-sm mb-3" style="font-size: 0.85rem;">Permite consultar las gráficas gerenciales del panel principal (además de Administradores y Superadmins).</p>
+
+                                <h6 class="text-muted text-uppercase text-sm font-weight-bold mt-3">Operativa</h6>
+                                <div class="custom-control custom-checkbox mb-2">
+                                    <input type="checkbox" name="permissions[]" value="graficas.manage" class="custom-control-input child-graficas" id="graf_manage" @checked($user->checkPermissionTo('graficas.manage'))>
+                                    <label class="custom-control-label font-weight-normal" for="graf_manage">Crear y eliminar gráficas personalizadas en su panel</label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
                 </div>
             </div>
 
@@ -591,6 +603,7 @@
 @endsection
 
 @section('js')
+@vite(['resources/js/ayuda-tours.js'])
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         const masterSwitches = document.querySelectorAll('.master-switch');

@@ -10,6 +10,7 @@
             <p>Control de certificaciones, fechas de calibración y exactitud operativa de los equipos.</p>
         </div>
         <div class="cal-actions">
+            <button type="button" class="cal-btn cal-btn-soft js-start-erp-tour" data-tour="calibrables-index" title="Guía interactiva paso a paso"><i class="fas fa-question-circle"></i> ¿Cómo funciona?</button>
             <a class="cal-btn cal-btn-soft" href="{{ route('calibrables.index', array_merge(request()->query(), ['export' => 'csv'])) }}"><i class="fas fa-file-signature"></i> Exportar datos</a>
             <a class="cal-btn cal-btn-main" href="{{ route('calibrables.create') }}"><i class="fas fa-plus"></i> Registrar equipo</a>
         </div>
@@ -416,7 +417,12 @@
 <!-- Modal Cambio Estado Rápido -->
 <div id="quick-state-modal" class="detail-modal" onclick="closeQuickStateModal()">
     <div class="detail-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px;">Actualización Metrológica</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0;">Actualización Metrológica</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-quick-state" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 20px;">
             El equipo pasará a estado: <strong id="new-state-label" style="color: #191c1e;">...</strong>
         </p>
@@ -448,7 +454,12 @@
 <!-- Modal Asignación Rápida -->
 <div id="quick-assign-modal" class="detail-modal" onclick="closeQuickAssignModal()">
     <div class="detail-dialog" onclick="event.stopPropagation()">
-        <h2 style="font-size: 18px; margin-bottom: 5px;">Asignar equipo de medición</h2>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 5px;">
+            <h2 style="font-size: 18px; margin: 0;">Asignar equipo de medición</h2>
+            <button type="button" class="crm-btn crm-btn--soft btn-sm js-start-erp-tour" data-tour="modal-herramienta-quick-assign" title="Guía interactiva paso a paso">
+                <i class="fas fa-question-circle"></i> ¿Cómo funciona?
+            </button>
+        </div>
         <p style="font-size: 12px; color: #687681; margin-bottom: 20px;">
             Asignando el equipo: <strong id="assign-equip-name" style="color: #191c1e;">...</strong>
         </p>
@@ -535,3 +546,7 @@
 </script>
 @endpush
 @stop
+
+@section('js')
+    @vite(['resources/js/ayuda-tours.js'])
+@endsection
